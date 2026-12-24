@@ -1,6 +1,6 @@
 """Coach Copilot - MVP UI with Thinking Display and Chat Sessions."""
 
-import json
+import re
 import tempfile
 import uuid
 from datetime import datetime
@@ -11,20 +11,21 @@ from nicegui import ui, app
 from fastapi import Response
 
 from src.agent.runner import chat
+from src.auth import LoginGuard, athlete_pins, storage_secret
 from src.rag import create_chat_vectorstore, load_pdf, load_text, index_base_knowledge
-from src.tools.sheets import list_all_spreadsheets
 from src.config import settings
 from src.utils.logger import app_logger
 
 MAX_SESSIONS = 10
 
 
-def get_athlete_pins() -> dict:
-    """Parse athlete PINs from config."""
-    try:
-        return json.loads(settings.athlete_pins)
-    except (json.JSONDecodeError, TypeError):
-        return {}
+guard = LoginGuard()
+
+
+def safe_markdown(text: str) -> str:
+    """Model answers can repeat text from sheets or web pages, so HTML is never passed on."""
+    text = text.replace("<", "&lt;")
+    return re.sub(r"(\]\(\s*)(?:javascript|data|vbscript):", r"\1", text, flags=re.I)
 
 
 class SessionState(BaseModel):
@@ -189,13 +190,7 @@ def login_page():
     ui.dark_mode().enable()
     add_styles()
 
-    # Get available athletes from spreadsheets
-    spreadsheets = list_all_spreadsheets()
-    athlete_names = (
-        [s["name"] for s in spreadsheets] if spreadsheets else ["No athletes found"]
-    )
-
-    athlete_pins = get_athlete_pins()
+    athlete_names = sorted(athlete_pins())
 
     with ui.column().classes(
         "items-center justify-center min-h-screen w-full bg-[#050505]"
@@ -230,12 +225,12 @@ def login_page():
                     ui.notify("Please select an athlete", color="warning")
                     return
 
-                correct_pin = athlete_pins.get(name)
-                if pin.value == correct_pin:
-                    app.storage.user["athlete_name"] = name
-                    ui.navigate.to("/chat")
-                else:
-                    ui.notify("Invalid PIN", color="negative")
+                problem = guard.try_pin(name, pin.value)
+                if problem:
+                    ui.notify(problem, color="negative")
+                    return
+                app.storage.user["athlete_name"] = name
+                ui.navigate.to("/chat")
 
             ui.button("Initialize Session", on_click=verify_login).classes(
                 "w-full text-black font-bold tracking-wide"
@@ -253,7 +248,7 @@ def login_page():
 def main(session_id: str = None):
     # Check if logged in
     athlete_name = app.storage.user.get("athlete_name", "")
-    if not athlete_name:
+    if athlete_name not in athlete_pins():
         ui.navigate.to("/")
         return
 
@@ -387,7 +382,7 @@ def main(session_id: str = None):
                                     )
                             else:
                                 with ui.column().classes("msg-bot"):
-                                    ui.markdown(msg["content"]).classes("text-sm")
+                                    ui.markdown(safe_markdown(msg["content"])).classes("text-sm")
 
                 # Input Area
                 with ui.column().classes(
@@ -432,8 +427,8 @@ async def fill_and_send(text, input_field, container, state: SessionState):
 
 
 async def handle_upload(e, container, state: SessionState):
-    content = e.content.read()
-    name = e.name
+    content = await e.file.read()
+    name = e.file.name
 
     with tempfile.NamedTemporaryFile(delete=False, suffix=Path(name).suffix) as f:
         f.write(content)
@@ -510,7 +505,7 @@ async def send(input_field, container, state: SessionState):
 
         with container:
             with ui.column().classes("msg-bot"):
-                ui.markdown(response).classes("text-sm")
+                ui.markdown(safe_markdown(response)).classes("text-sm")
     except Exception as e:
         thinking_ui.delete()
         with container:
@@ -539,10 +534,11 @@ def run():
     ui.run(
         title="Coach",
         favicon="🏋",
-        port=8080,
+        host=settings.host,
+        port=settings.port,
         reload=False,
-        show=True,
-        storage_secret="coach_copilot_secret",
+        show=settings.host == "127.0.0.1",
+        storage_secret=storage_secret(),
     )
 
 

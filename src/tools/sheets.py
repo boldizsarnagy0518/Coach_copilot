@@ -72,18 +72,6 @@ def open_athlete_sheet(athlete: str):
     return matches[0] if len(matches) == 1 else None
 
 
-def list_all_spreadsheets(credentials_path: str = None) -> list[dict]:
-    """List all available spreadsheets (for UI/Login)."""
-    client = _get_client(credentials_path)
-    if not client:
-        return []
-
-    try:
-        return [{"name": s.title, "id": s.id} for s in client.openall()]
-    except Exception:
-        return []
-
-
 def get_newest_sheet(spreadsheet) -> str:
     """Get the newest worksheet by CnBn naming convention (highest C and B numbers)."""
     if not spreadsheet:

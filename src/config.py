@@ -31,15 +31,17 @@ class Settings(BaseSettings):
 
     athlete_pins: str = "{}"
 
+    # Only this computer can open the app. Change it only behind your own protection.
+    host: str = "127.0.0.1"
+    port: int = 8080
+    # Empty: a random secret is created on the first start and kept in .nicegui/
+    storage_secret: str = ""
+
     youtube_channel_url: str = "https://www.youtube.com/@boldinagy"
     youtube_api_key: str | None = None
     youtube_channel_id: str | None = (
         None  # e.g., "UCxxxxxxxx" - can be found in channel URL
     )
-
-    @property
-    def is_production(self) -> bool:
-        return self.environment == "production"
 
 
 settings = Settings()

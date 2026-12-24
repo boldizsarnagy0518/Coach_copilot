@@ -65,6 +65,7 @@ data/*.duckdb.wal
 
 # Secrets
 secrets/
+.nicegui/
 *.json
 
 # Logs
@@ -74,5 +75,3 @@ logs/
 # OS
 .DS_Store
 Thumbs.db
-
-

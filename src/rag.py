@@ -96,10 +96,7 @@ def index_base_knowledge(force: bool = False):
     if docs:
         if force:
             print("Force re-indexing enabled. Clearing old data...")
-            try:
-                store._collection.delete(where={})
-            except Exception:
-                pass
+            store.reset_collection()
         print(f"Indexing {len(docs)} chunks into knowledge base...")
         store.add_documents(docs)
     return len(docs)

@@ -2,13 +2,18 @@ services:
   coach-copilot:
     build: .
     ports:
-      - "8080:8080"
+      # Reachable from this computer only.
+      - "127.0.0.1:8080:8080"
     env_file:
       - .env
+    environment:
+      # Inside the container the app must listen on every address.
+      HOST: 0.0.0.0
+      # Ollama runs on the computer, not in the container.
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     volumes:
-      - chroma_data:/app/data/chroma_db
+      - ./data:/app/data
       - ./secrets:/app/secrets:ro
     restart: unless-stopped
-
-volumes:
-  chroma_data:

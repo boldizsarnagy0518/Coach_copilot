@@ -138,4 +138,4 @@ Checked on 24 December 2026 on Windows 11, in a clean clone with the settings fr
 
 ---
 
-_Built by [Boldizsár Nagy](https://www.linkedin.com/in/boldizsarnagy/)_
+_Built by [Boldizsár Nagy](https://www.linkedin.com/in/nagy-boldizsar0518/)_

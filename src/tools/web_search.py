@@ -1,4 +1,4 @@
-"""Web search and crawl tools with LangChain decorator."""
+"""Web search and competition countdown."""
 
 from datetime import datetime, date
 from langchain_core.tools import tool
@@ -15,7 +15,7 @@ class WebSearchInput(BaseModel):
 def search_web(query: str) -> str:
     """Search the web for information. Use when local knowledge is insufficient or user asks about recent events."""
     try:
-        from duckduckgo_search import DDGS
+        from ddgs import DDGS
 
         results = list(DDGS().text(query, max_results=3))
 
@@ -31,35 +31,6 @@ def search_web(query: str) -> str:
         return f"Web search results for '{query}':\n" + "\n".join(formatted)
     except Exception as e:
         return f"Web search failed: {e}"
-
-
-class CrawlUrlInput(BaseModel):
-    """Input for URL crawling."""
-
-    url: str = Field(description="URL to crawl and extract content from")
-
-
-@tool(args_schema=CrawlUrlInput)
-def crawl_url(url: str) -> str:
-    """Crawl a specific URL and extract its content. Use when you need detailed information from a specific webpage."""
-    try:
-        from langchain_community.document_loaders import WebBaseLoader
-
-        loader = WebBaseLoader(url)
-        docs = loader.load()
-
-        if not docs:
-            return f"No content found at: {url}"
-
-        # Combine and truncate content
-        content = "\n\n".join(doc.page_content for doc in docs)
-        # Limit to first 3000 chars to avoid overwhelming context
-        if len(content) > 3000:
-            content = content[:3000] + "...[truncated]"
-
-        return f"Content from {url}:\n\n{content}"
-    except Exception as e:
-        return f"Failed to crawl {url}: {e}"
 
 
 class CompetitionCountdownInput(BaseModel):
@@ -126,4 +97,4 @@ def competition_countdown(
 
 
 # Export all tools
-ALL_TOOLS = [search_web, crawl_url, competition_countdown]
+ALL_TOOLS = [search_web, competition_countdown]
