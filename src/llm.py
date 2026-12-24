@@ -1,7 +1,9 @@
-"""Chat models. Every step gets its model here, so one setting switches all of them."""
+"""The chat model. LLM_PROVIDER decides between Ollama and Gemini."""
 
 import os
+from functools import cache
 
+import httpx
 from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_ollama import ChatOllama
@@ -29,45 +31,46 @@ def _callbacks() -> list | None:
     return [_langfuse_handler] if _langfuse_handler else None
 
 
-def uses_gemini() -> bool:
-    return settings.llm_provider == "gemini" and bool(settings.gemini_api_key)
+def model_problem() -> str:
+    """What the user has to do before the model can answer. Empty when it is ready."""
+    if settings.llm_provider == "gemini":
+        return "" if settings.gemini_api_key else "GEMINI_API_KEY is missing in the .env file."
+    try:
+        reply = httpx.get(f"{settings.ollama_base_url}/api/tags", timeout=3)
+        installed = {m["name"] for m in reply.json()["models"]}
+    except Exception:
+        return (
+            f"No language model: Ollama does not answer at {settings.ollama_base_url}. "
+            "Start Ollama and reload this page. Until then, questions get no answer."
+        )
+    needed = [settings.ollama_model]
+    if settings.embedding_provider == "ollama":
+        needed.append(settings.ollama_embedding_model)
+    missing = [m for m in needed if not {m, f"{m}:latest"} & installed]
+    if not missing:
+        return ""
+    commands = "\n".join(f"ollama pull {m}" for m in missing)
+    return f"A model is missing. Run this and reload the page:\n{commands}"
+
+
+@cache
+def _gemini(model: str, key: str):
+    return ChatGoogleGenerativeAI(
+        model=model, google_api_key=key, temperature=0, callbacks=_callbacks()
+    )
+
+
+@cache
+def _ollama(model: str, url: str):
+    # Kept, because a new client costs about two seconds on Windows. The default
+    # context of Ollama is too small for the tool list plus a training sheet.
+    return ChatOllama(
+        model=model, base_url=url, temperature=0, num_ctx=8192, callbacks=_callbacks()
+    )
 
 
 def get_llm():
-    """Main model: answers and tool calls."""
-    if uses_gemini():
-        return ChatGoogleGenerativeAI(
-            model=settings.gemini_model,
-            google_api_key=settings.gemini_api_key,
-            callbacks=_callbacks(),
-        )
-    return ChatOllama(
-        model=settings.ollama_model,
-        base_url=settings.ollama_base_url,
-        temperature=0,
-        # The default context is too small for the tool list plus a training sheet.
-        num_ctx=8192,
-        callbacks=_callbacks(),
-    )
-
-
-def get_fast_llm():
-    """Small model: short decisions and greetings."""
-    if uses_gemini():
-        return ChatGoogleGenerativeAI(
-            model=settings.gemini_fast_model,
-            google_api_key=settings.gemini_api_key,
-            temperature=0,
-            callbacks=_callbacks(),
-        )
-    return ChatOllama(
-        model=settings.ollama_fast_model,
-        base_url=settings.ollama_base_url,
-        temperature=0,
-        callbacks=_callbacks(),
-    )
-
-
-def ask(schema, prompt: str):
-    """Ask the small model for an answer in a fixed form, with any provider."""
-    return get_fast_llm().with_structured_output(schema).invoke(prompt)
+    """The configured chat model."""
+    if settings.llm_provider == "gemini":
+        return _gemini(settings.gemini_model, settings.gemini_api_key)
+    return _ollama(settings.ollama_model, settings.ollama_base_url)

@@ -1,24 +1,34 @@
-"""Coach Copilot - MVP UI with Thinking Display and Chat Sessions."""
+"""The interface: the training block on one side, questions about it on the other."""
 
 import re
 import tempfile
+import time
 import uuid
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
+from html import escape
 from pathlib import Path
-from typing import List, Dict, Any
-from pydantic import BaseModel, Field
-from nicegui import ui, app
-from fastapi import Response
 
-from src.agent.runner import chat
+from fastapi import Response
+from nicegui import app, run as background
+from nicegui import ui
+
+from src.agent.runner import Reply, chat
 from src.auth import LoginGuard, athlete_pins, storage_secret
-from src.rag import create_chat_vectorstore, load_pdf, load_text, index_base_knowledge
 from src.config import settings
+from src.evidence import lights, used_rows
+from src.llm import model_problem
+from src.rag import create_chat_vectorstore, index_base_knowledge, load_pdf, load_text
+from src.sheet_view import block_html
+from src.tools.sheets import apply_cell_update, load_grid, open_athlete_sheet
 from src.utils.logger import app_logger
 
-MAX_SESSIONS = 10
-
-
+MAX_CHATS = 10
+STYLE = Path(__file__).with_name("style.css")
+STEPS = {
+    "agent": "The model is working",
+    "tools": "Reading the data",
+}
 guard = LoginGuard()
 
 
@@ -28,512 +38,430 @@ def safe_markdown(text: str) -> str:
     return re.sub(r"(\]\(\s*)(?:javascript|data|vbscript):", r"\1", text, flags=re.I)
 
 
-class SessionState(BaseModel):
-    """Session state for chat UI."""
-
-    session_id: str = Field(default_factory=lambda: str(uuid.uuid4())[:8])
-    chat_store: Any = None
-    messages: List[Dict[str, str]] = Field(default_factory=list)
-    athlete_name: str = ""
-    thinking_enabled: bool = True  # Show chain-of-thought by default
-
-    class Config:
-        arbitrary_types_allowed = True
+# --- saved chats
 
 
-def _sessions_key() -> str:
+@dataclass
+class ChatState:
+    """One conversation of one athlete."""
+
+    athlete: str = ""
+    id: str = field(default_factory=lambda: uuid.uuid4().hex[:8])
+    messages: list[dict] = field(default_factory=list)
+    uploads: object = None
+
+
+def _chats_key() -> str:
     """Two athletes can use one browser, so each has a separate list of chats."""
-    return f"sessions:{app.storage.user.get('athlete_name', '')}"
+    return f"chats:{app.storage.user.get('athlete_name', '')}"
 
 
-def get_user_sessions() -> List[Dict]:
+def saved_chats() -> list[dict]:
     """Saved chats of the logged-in athlete in this browser."""
-    return app.storage.user.get(_sessions_key(), [])
+    return app.storage.user.get(_chats_key(), [])
 
 
-def save_session(state: SessionState):
-    """Save current session to user storage."""
-    sessions = get_user_sessions()
-
-    # Find existing session or create new
-    session_data = {
-        "id": state.session_id,
-        "name": state.messages[0]["content"][:30] + "..."
-        if state.messages
-        else "New Chat",
+def save_chat(state: ChatState) -> None:
+    chat_data = {
+        "id": state.id,
+        "name": state.messages[0]["content"][:40],
         "messages": state.messages,
         "updated_at": datetime.now().isoformat(),
     }
-
-    # Update or append
-    found = False
-    for i, s in enumerate(sessions):
-        if s["id"] == state.session_id:
-            sessions[i] = session_data
-            found = True
-            break
-
-    if not found:
-        sessions.insert(0, session_data)
-
-    # Keep only last MAX_SESSIONS
-    sessions = sessions[:MAX_SESSIONS]
-    app.storage.user[_sessions_key()] = sessions
+    others = [c for c in saved_chats() if c["id"] != state.id]
+    app.storage.user[_chats_key()] = [chat_data, *others][:MAX_CHATS]
 
 
-def delete_session(session_id: str):
-    """Delete a session."""
-    sessions = get_user_sessions()
-    sessions = [s for s in sessions if s["id"] != session_id]
-    app.storage.user[_sessions_key()] = sessions
+# --- page parts
 
 
-def add_styles():
-    ui.add_head_html("""
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --bg-body: #000000;
-            --bg-sidebar: #0a0a0a;
-            --bg-chat: #141414;
-            --border: #222;
-            --text: #e0e0e0;
-            --card: #1e1e1e;
-        }
-        body { background: var(--bg-body); color: var(--text); font-family: 'Inter', sans-serif; margin: 0; overflow: hidden; height: 100vh; }
-        
-        /* Layout Structure */
-        .main-layout { display: flex; width: 100vw; height: 100vh; overflow: hidden; }
-        
-        .sidebar { 
-            width: 260px; 
-            height: 100%; 
-            background: var(--bg-sidebar); 
-            border-right: 1px solid var(--border); 
-            display: flex; 
-            flex-direction: column; 
-            flex-shrink: 0; 
-            z-index: 20;
-        }
-        
-        .content-wrapper { 
-            flex-grow: 1; 
-            height: 100%; 
-            background: var(--bg-body); 
-            display: flex; 
-            flex-direction: column; 
-            align-items: center; 
-        }
-        
-        .chat-area { 
-            width: 100%; 
-            max-width: 85%; 
-            height: 100%; 
-            background: var(--bg-chat); 
-            display: flex; 
-            flex-direction: column; 
-            border-left: 1px solid var(--border);
-            border-right: 1px solid var(--border);
-            position: relative; 
-        }
-        
-        .header { 
-            border-bottom: 1px solid var(--border); 
-            padding: 1rem 2rem; 
-            background: rgba(20,20,20,0.9); 
-            backdrop-filter: blur(8px); 
-            z-index: 10; 
-            flex-shrink: 0; 
-        }
-        
-        /* Messages */
-        .msg-container { padding: 2rem; overflow-y: auto; flex-grow: 1; display: flex !important; flex-direction: column !important; align-items: stretch !important; justify-content: flex-start !important; scroll-behavior: smooth; gap: 1rem; }
-        .msg-user { background: #262626; border: 1px solid #333; color: white; border-radius: 12px 12px 2px 12px; padding: 10px 16px; align-self: flex-end; max-width: 80%; box-shadow: 0 2px 8px rgba(0,0,0,0.2); }
-        .msg-bot { background: transparent; padding-left: 0; max-width: 85%; align-self: flex-start; }
-        
-        /* Input Area */
-        .input-wrapper { padding: 2rem; background: var(--bg-chat); border-top: 1px solid var(--border); flex-shrink: 0; display: flex !important; align-items: center !important; justify-content: center !important; }
-        .input-area { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 6px 6px 6px 16px; display: flex; align-items: center; transition: border-color 0.2s; box-shadow: 0 4px 12px rgba(0,0,0,0.2); width: 100%; max-width: 900px; margin: 0 auto !important; }
-        .input-area:focus-within { border-color: #555; }
-        .input-box { color: white !important; }
-        .input-box .q-field__native { color: white !important; }
-        
-        /* Buttons */
-        .btn-new-chat { background: #262626 !important; color: #e0e0e0 !important; border: 1px solid #333 !important; border-radius: 8px !important; text-transform: none !important; font-weight: 500 !important; box-shadow: 0 2px 4px rgba(0,0,0,0.1) !important; transition: all 0.2s !important; }
-        .btn-new-chat:hover { background: #333 !important; border-color: #555 !important; color: white !important; }
-        
-        .btn-send { background: #e0e0e0 !important; color: black !important; border-radius: 8px !important; min-width: 36px !important; height: 36px !important; }
-        .btn-send:hover { background: white !important; transform: translateY(-1px); }
-        
-        .chip { background: var(--card); border: 1px solid #333; border-radius: 20px; padding: 8px 16px; font-size: 0.85rem; cursor: pointer; transition: all 0.2s; color: #aaa; }
-        .chip:hover { background: #333; color: white; border-color: #555; }
-        
-        /* Sidebar items */
-        .session-item { padding: 10px 12px; margin-bottom: 4px; border-radius: 8px; cursor: pointer; font-size: 0.85rem; color: #999; transition: all 0.2s; display: flex; align-items: center; justify-content: space-between; }
-        .session-item:hover { background: #1a1a1a; color: white; }
-        .session-item.active { background: #1f1f1f; color: white; font-weight: 500; border: 1px solid #333; }
-        .session-delete { opacity: 0; color: #666; transition: all 0.2s; }
-        .session-delete:hover { color: #ff5555; background: rgba(255,0,0,0.1); }
-        .session-item:hover .session-delete { opacity: 1; }
-        
-        /* Utils */
-        .dim { opacity: 0.5; }
-        .welcome-text { background: linear-gradient(to right, #fff, #999); -webkit-background-clip: text; -webkit-text-fill-color: transparent; font-weight: 600; font-size: 1.5rem; text-align: center; margin-bottom: 0.5rem; }
-        .welcome-box { flex-grow: 1; display: flex !important; flex-direction: column !important; align-items: center !important; justify-content: center !important; width: 100%; }
-    </style>
-    """)
+def page_style() -> None:
+    ui.add_css(STYLE)
+    ui.dark_mode(app.storage.user.get("dark", True))
 
 
-@ui.page("/")
-def login_page():
-    """Login page with athlete selection and PIN."""
-    ui.dark_mode().enable()
-    add_styles()
+def button(text: str = "", on_click=None, icon: str | None = None, main: bool = False):
+    """color=None keeps the colours of style.css."""
+    b = ui.button(text, on_click=on_click, icon=icon, color=None)
+    return b.props("unelevated" if main else "flat").classes("main-button" if main else "plain-button")
 
-    athlete_names = sorted(athlete_pins())
 
-    with ui.column().classes(
-        "items-center justify-center min-h-screen w-full bg-[#050505]"
-    ):
-        with ui.card().classes(
-            "w-[360px] p-8 bg-[#101010] border border-[#222] items-center gap-6 shadow-2xl rounded-xl"
-        ):
-            with ui.column().classes("items-center gap-2"):
-                ui.icon("fitness_center", size="md").classes("text-[#444]")
-                ui.label("COACH COPILOT").classes(
-                    "font-bold text-xl tracking-wider text-gray-200"
-                )
-                ui.label("Athletic Intelligence Profile").classes(
-                    "text-xs text-[#555] uppercase tracking-widest"
-                )
+def theme_button() -> None:
+    def switch():
+        app.storage.user["dark"] = not app.storage.user.get("dark", True)
+        ui.navigate.reload()
 
-            athlete = (
-                ui.select(options=athlete_names, label="Select Athlete")
-                .classes("w-full")
-                .props("dark outlined dense behavior=menu")
-            )
+    dark = app.storage.user.get("dark", True)
+    button("Light" if dark else "Dark", switch, icon="light_mode" if dark else "dark_mode")
 
-            pin = (
-                ui.input(label="Access PIN", password=True)
-                .classes("w-full")
-                .props("dark outlined dense")
-            )
 
-            def verify_login():
-                name = athlete.value
-                if not name:
-                    ui.notify("Please select an athlete", color="warning")
-                    return
+def show_model_problem(problem: str) -> None:
+    if problem:
+        ui.label(problem).classes("banner problem").props("role=alert")
 
-                problem = guard.try_pin(name, pin.value)
-                if problem:
+
+@ui.page("/", title="Coach Copilot")
+async def login_page():
+    page_style()
+    names = sorted(athlete_pins())
+
+    def enter(name: str):
+        app.storage.user["athlete_name"] = name
+        ui.navigate.to("/chat")
+
+    with ui.element("main").classes("login"):
+        ui.html("<h1>Coach Copilot</h1>", sanitize=False)
+        ui.label("Ask about a training block and see the sheet rows behind every answer.")
+        if settings.demo:
+            ui.label("Demo: both athletes and all their numbers are invented. Choose one.").classes("quiet")
+            for name in names:
+                button(f"Open as {name}", lambda n=name: enter(n), main=True)
+        elif not names:
+            ui.label("No athlete can log in yet. Add ATHLETE_PINS to the .env file and restart the app.")
+            ui.label("To try the app without any setup, run: uv run coach-demo").classes("quiet")
+        else:
+            athlete = ui.select(names, label="Athlete", value=names[0] if len(names) == 1 else None).props("outlined")
+            pin = ui.input("PIN", password=True).props("outlined autocomplete=off")
+
+            def log_in():
+                if problem := guard.try_pin(athlete.value, pin.value):
                     ui.notify(problem, color="negative")
+                    pin.value = ""
                     return
-                app.storage.user["athlete_name"] = name
-                ui.navigate.to("/chat")
+                enter(athlete.value)
 
-            ui.button("Initialize Session", on_click=verify_login).classes(
-                "w-full text-black font-bold tracking-wide"
-            ).style("background: #e0e0e0; border-radius: 8px; height: 40px;").props(
-                "unelevated"
+            pin.on("keydown.enter", log_in)
+            button("Log in", log_in, main=True)
+        show_model_problem(await background.io_bound(model_problem))
+
+
+def show_view(work, view: dict, sheet: bool) -> None:
+    """On a narrow screen only one side is visible. A wide screen always shows both."""
+    work.classes(add="show-sheet") if sheet else work.classes(remove="show-sheet")
+    for name, element in view.items():
+        chosen = (name == "sheet") == sheet
+        element.props(f"aria-pressed={str(chosen).lower()}")
+        element.classes(add="chosen") if chosen else element.classes(remove="chosen")
+
+
+class SheetPanel:
+    """The training block. Marks the cells behind the last answer."""
+
+    def __init__(self, athlete: str):
+        self.athlete, self.titles, self.title, self.grid = athlete, [], "", []
+        self.used: set[str] = set()
+        self.html = None
+
+    async def load(self, title: str = "") -> None:
+        def read():
+            spreadsheet = open_athlete_sheet(self.athlete)
+            if not spreadsheet:
+                return [], "", []
+            return [w.title for w in spreadsheet.worksheets()], *load_grid(spreadsheet, title)
+
+        self.titles, self.title, self.grid = await background.io_bound(read)
+
+    def draw(self) -> None:
+        if self.html is None:
+            self.html = ui.html("", sanitize=False)
+        if not self.titles:
+            self.html.content = (
+                "<p>No training sheet found. The spreadsheet must have exactly this title: "
+                f"<b>{escape(self.athlete)}</b></p>"
+            )
+        else:
+            self.html.content = block_html(self.title, self.grid, self.used)
+
+    async def show(self, sheet: str, refs: list[str]) -> None:
+        """Mark cells and bring the last one into view."""
+        if sheet != self.title:
+            await self.load(sheet)
+        self.used = set(refs)
+        self.draw()
+        if refs:
+            ui.run_javascript(
+                f"setTimeout(() => document.getElementById('cell-{refs[-1]}')"
+                "?.scrollIntoView({block: 'center', inline: 'center'}), 120)"
             )
 
-            ui.label("Authorized Personnel Only").classes(
-                "text-[10px] text-[#333] mt-2 font-mono"
-            )
 
-
-@ui.page("/chat")
-@ui.page("/chat/{session_id}")
-def main(session_id: str = None):
-    # Check if logged in
-    athlete_name = app.storage.user.get("athlete_name", "")
-    if athlete_name not in athlete_pins():
+@ui.page("/chat", title="Coach Copilot")
+@ui.page("/chat/{chat_id}", title="Coach Copilot")
+async def chat_page(chat_id: str = ""):
+    athlete = app.storage.user.get("athlete_name", "")
+    if athlete not in athlete_pins():
         ui.navigate.to("/")
         return
+    page_style()
 
-    # Load or create session
-    state = SessionState()
-    sessions = get_user_sessions()
+    state = ChatState(athlete=athlete)
+    for saved in saved_chats():
+        if saved["id"] == chat_id:
+            state.id, state.messages = saved["id"], saved["messages"]
 
-    if session_id:
-        # Load existing session
-        for s in sessions:
-            if s["id"] == session_id:
-                state.session_id = s["id"]
-                state.messages = s.get("messages", [])
-                break
-
-    state.chat_store = create_chat_vectorstore(state.session_id)
-    state.athlete_name = athlete_name
-
-    ui.dark_mode().enable()
-    add_styles()
-
-    # Main layout with sidebar
-    with ui.row().classes("main-layout"):
-        # Session sidebar
-        # SIDEBAR
-        with ui.column().classes("sidebar"):
-            # New Chat Button
-            ui.button("+ New Chat", on_click=lambda: ui.navigate.to("/chat")).classes(
-                "w-full btn-new-chat mb-6 py-2"
-            ).props("unelevated")
-
-            ui.label("HISTORY").classes(
-                "text-[10px] font-bold text-[#444] px-2 mb-2 tracking-widest"
-            )
-
-            with ui.column().classes("w-full gap-1 overflow-y-auto"):
-                for s in sessions:
-                    is_active = s["id"] == state.session_id
-                    with ui.row().classes(
-                        f"session-item {'active' if is_active else ''} w-full"
-                    ):
-                        ui.label(s.get("name", "Chat")[:20]).classes(
-                            "flex-grow truncate"
-                        ).on(
-                            "click", lambda sid=s["id"]: ui.navigate.to(f"/chat/{sid}")
-                        )
-                        ui.button(
-                            icon="close",
-                            on_click=lambda sid=s["id"]: (
-                                delete_session(sid),
-                                ui.navigate.to("/chat"),
-                            ),
-                        ).props("flat dense round size=xs").classes("session-delete")
-
-            ui.space()
-            with ui.row().classes(
-                "items-center gap-3 px-2 py-4 border-t border-[#222]"
-            ):
-                ui.avatar(icon="person", size="sm", color="#222", text_color="white")
-                with ui.column().classes("gap-0"):
-                    ui.label(athlete_name).classes("text-sm font-medium text-gray-300")
-                    ui.label("Athlete").classes("text-[10px] text-gray-600")
-
-        # CHAT AREA
-        with ui.column().classes("content-wrapper"):
-            with ui.column().classes("chat-area"):
-                # Header
-                with ui.row().classes("header w-full items-center justify-between"):
-                    with ui.row().classes("items-center gap-3"):
-                        ui.icon("fitness_center", size="xs").classes("text-[#666]")
-                        ui.label("Coach Copilot").classes(
-                            "font-medium text-lg tracking-tight"
-                        )
-                        ui.badge("v1.0", color="#222", text_color="#888").props(
-                            "outline"
-                        )
-
-                    with ui.row().classes(
-                        "items-center gap-2 cursor-pointer opacity-60 hover:opacity-100 transition-opacity"
-                    ):
-                        ui.icon("smart_display", size="xs", color="#cc0000")
-                        ui.link(
-                            "Coach's Channel",
-                            "https://www.youtube.com/@boldinagy",
-                            new_tab=True,
-                        ).classes("text-xs text-gray-400 no-underline hover:text-white")
-
-                # Messages Container
-                msg_container = ui.column().classes("msg-container w-full")
-
-                with msg_container:
-                    # Welcome Screen - shows only when no messages
-                    if not state.messages:
-                        with (
-                            ui.column()
-                            .classes("w-full items-center justify-center")
-                            .style("flex-grow: 1; min-height: 300px;")
-                        ):
-                            ui.icon("bolt", size="xl").classes("text-[#333] mb-4")
-                            ui.label(f"Ready to train, {athlete_name}?").classes(
-                                "welcome-text"
-                            )
-
-                            with ui.row().classes(
-                                "gap-3 justify-center flex-wrap w-full px-4"
-                            ):
-                                prompts = [
-                                    "Calculate IPF points for 600 total @ 83kg",
-                                    "What plates do I need for 180kg?",
-                                    "Analyze my last deadlift session",
-                                    "When is 12 weeks out from March 15?",
-                                ]
-                                for p in prompts:
-                                    ui.label(p).classes("chip").on(
-                                        "click",
-                                        lambda t=p: fill_and_send(
-                                            t, msg_input, msg_container, state
-                                        ),
-                                    )
-
-                            ui.label(
-                                "AI can make mistakes. About important decisions always consult your coach."
-                            ).classes("text-[10px] text-[#333] mt-8")
-                    else:
-                        # Show messages
-                        for msg in state.messages:
-                            if msg["role"] == "user":
-                                with ui.column().classes("msg-user"):
-                                    ui.label(msg["content"]).classes(
-                                        "text-sm leading-relaxed"
-                                    )
-                            else:
-                                with ui.column().classes("msg-bot"):
-                                    ui.markdown(safe_markdown(msg["content"])).classes("text-sm")
-
-                # Input Area
-                with ui.column().classes(
-                    "input-wrapper w-full items-center justify-center"
-                ):
-                    with ui.row().classes("input-area w-full gap-2"):
-                        upload = (
-                            ui.upload(
-                                on_upload=lambda e: handle_upload(
-                                    e, msg_container, state
-                                ),
-                                auto_upload=True,
-                            )
-                            .props('flat dense accept=".pdf,.txt,.md"')
-                            .style("display: none")
-                        )
-
-                        ui.button(
-                            icon="attach_file",
-                            on_click=lambda: upload.run_method("pickFiles"),
-                        ).props("flat dense round color=grey-7")
-
-                        msg_input = (
-                            ui.input(placeholder="Ask your coach...")
-                            .classes("flex-grow input-box")
-                            .props("borderless dense input-class='text-white'")
-                        )
-
-                        ui.button(
-                            icon="arrow_upward",
-                            on_click=lambda: send(msg_input, msg_container, state),
-                        ).classes("btn-send").props("unelevated flat")
-
-                    msg_input.on(
-                        "keydown.enter", lambda: send(msg_input, msg_container, state)
-                    )
-
-
-async def fill_and_send(text, input_field, container, state: SessionState):
-    input_field.value = text
-    await send(input_field, container, state)
-
-
-async def handle_upload(e, container, state: SessionState):
-    content = await e.file.read()
-    name = e.file.name
-
-    with tempfile.NamedTemporaryFile(delete=False, suffix=Path(name).suffix) as f:
-        f.write(content)
-        temp_path = f.name
-
+    panel = SheetPanel(athlete)
+    problem = await background.io_bound(model_problem)
     try:
-        if name.endswith(".pdf"):
-            docs = load_pdf(temp_path)
-        else:
-            text = content.decode("utf-8")
-            docs = load_text(text, source=name)
-
-        if state.chat_store:
-            state.chat_store.add_documents(docs)
-
-        with container:
-            ui.label(f"+ {name}").classes("text-xs text-[#555]")
-    finally:
-        Path(temp_path).unlink(missing_ok=True)
-
-
-async def send(input_field, container, state: SessionState):
-    text = input_field.value.strip()
-    if not text:
-        return
-
-    input_field.value = ""
-
-    with container:
-        with ui.column().classes("msg-user w-full items-end"):
-            ui.label(text).classes("text-sm")
-
-    # Create thinking status label that updates in real-time
-    thinking_label = None
-    with container:
-        thinking_ui = ui.row().classes("items-center gap-2")
-        with thinking_ui:
-            ui.spinner(size="sm").classes("dim")
-            thinking_label = ui.label("Starting...").classes("text-xs text-[#555]")
-
-    def update_status(step_name: str):
-        """Callback to update thinking label in real-time."""
-        if thinking_label:
-            thinking_label.set_text(step_name)
-
-    try:
-        # Convert messages to LangChain format
-        history_objects = []
-        for msg in state.messages:
-            if msg["role"] == "user":
-                history_objects.append(("human", msg["content"]))
-            else:
-                history_objects.append(("ai", msg["content"]))
-
-        # Get response with thinking steps and real-time updates
-        result = await chat(
-            text,
-            state.athlete_name,
-            state.chat_store,
-            chat_history=history_objects,
-            on_step=update_status,
-        )
-        response = result.answer
-        thinking_ui.delete()
-        with container:
-            ui.label(" → ".join(result.steps)).classes("text-xs text-[#555] mb-1")
-
-        # Update session history
-        state.messages.append({"role": "user", "content": text})
-        state.messages.append({"role": "assistant", "content": response})
-
-        # Save session
-        save_session(state)
-
-        with container:
-            with ui.column().classes("msg-bot"):
-                ui.markdown(safe_markdown(response)).classes("text-sm")
+        await panel.load()
     except Exception as e:
-        thinking_ui.delete()
-        with container:
-            ui.label(f"Error: {e}").classes("text-sm text-red-400")
+        app_logger.warning(f"Could not read the sheet: {e}")
 
-    ui.run_javascript("window.scrollTo(0, document.body.scrollHeight)")
+    def log_out():
+        app.storage.user.pop("athlete_name", None)
+        ui.navigate.to("/")
+
+    with ui.element("div").classes("app"):
+        with ui.element("header").classes("top"):
+            ui.html(f"<h1>{escape(athlete)}</h1>", sanitize=False)
+            if panel.titles:
+
+                async def change_block(e):
+                    if e.value != panel.title:
+                        await panel.show(e.value, [])
+
+                blocks = ui.select(panel.titles, value=panel.title, label="Block", on_change=change_block)
+                blocks.props("dense outlined options-dense").style("min-width: 110px")
+            ui.element("div").classes("grow")
+            with ui.element("div").classes("switch"):
+                view = {"questions": button("Questions", lambda: show_view(work, view, False))}
+                view["sheet"] = button("Sheet", lambda: show_view(work, view, True))
+            theme_button()
+            button("Change athlete", log_out)
+
+        with ui.element("div"):
+            if settings.demo:
+                ui.label("Demo: invented athlete and numbers. Your changes are gone after a restart.").classes("banner")
+            show_model_problem(problem)
+
+        work = ui.element("div").classes("work")
+        work.view = view
+        show_view(work, view, False)
+        with work:
+            with ui.element("section").classes("sheet").props('aria-label="Training block"'):
+                panel.draw()
+            with ui.element("section").classes("talk").props('aria-label="Questions"'):
+                talk = Conversation(state, panel, work)
+                talk.build()
+    if state.messages:
+        await talk.mark_last()
+
+
+class Conversation:
+    """Questions, answers, and what each answer is based on."""
+
+    def __init__(self, state: ChatState, panel: SheetPanel, work):
+        self.state, self.panel, self.work, self.busy = state, panel, work, False
+
+    def build(self) -> None:
+        with ui.element("div").classes("talk-head"):
+            ui.html("<h2>Questions</h2>", sanitize=False)
+            if saved_chats():
+                with button("Earlier"), ui.menu():
+                    for saved in saved_chats():
+                        ui.menu_item(saved["name"], lambda c=saved["id"]: ui.navigate.to(f"/chat/{c}"))
+            button("New", lambda: ui.navigate.to("/chat"))
+        self.log = ui.element("div").classes("log").props('aria-live="polite" id="log"')
+        with self.log:
+            if not self.state.messages:
+                self.start = self.suggestions()
+            for question, answer in zip(self.state.messages[::2], self.state.messages[1::2]):
+                with ui.element("article").classes("turn"):
+                    self.draw_question(question["content"])
+                    self.draw_answer(question["content"], answer)
+        with ui.element("div").classes("ask"):
+            upload = ui.upload(on_upload=self.upload, auto_upload=True).props('accept=".pdf,.txt,.md"').classes("hidden")
+            button(icon="attach_file", on_click=lambda: upload.run_method("pickFiles")).props(
+                'aria-label="Add a PDF or text file to this chat"'
+            )
+            self.input = ui.input("Ask about the block, meets or technique").props("outlined dense")
+            self.input.on("keydown.enter", self.ask)
+            self.button = button("Ask", self.ask, main=True)
+
+    def suggestions(self):
+        examples = [
+            "What did I squat in week 3?",
+            "What are my competition PRs?",
+            "Set the actual weight of my week 4 squat to 102.5",
+        ]
+        if settings.demo:
+            examples.append("Mit mond a videó a felhúzás beállásáról?")
+        box = ui.element("div").classes("start")
+        with box:
+            ui.label("Ask in English or Hungarian, for example:").classes("quiet")
+            for text in examples:
+                button(text, lambda t=text: self.ask(t)).props("align=left").classes("source-row")
+        return box
+
+    def draw_question(self, text: str) -> None:
+        ui.label(text).classes("question")
+
+    async def ask(self, text=None) -> None:
+        question = (text if isinstance(text, str) else self.input.value or "").strip()
+        if not question or self.busy:
+            return
+        self.busy = True
+        self.button.disable()
+        if not self.state.messages:
+            self.start.delete()
+        self.input.value = ""
+        started = time.monotonic()
+        step = {"text": STEPS["agent"]}
+        with self.log, ui.element("article").classes("turn") as turn:
+            self.draw_question(question)
+            waiting = ui.label("").classes("quiet").props("role=status")
+            clock = ui.timer(1.0, lambda: waiting.set_text(f"{step['text']}, {time.monotonic() - started:.0f} s"))
+        self.scroll()
+        try:
+            reply = await chat(
+                question,
+                self.state.athlete,
+                self.state.uploads,
+                chat_history=[(m["role"], m["content"]) for m in self.state.messages],
+                on_step=lambda name: step.update(text=STEPS["agent" if name == "tools" else "tools"]),
+            )
+        except Exception as e:
+            app_logger.warning(f"No answer: {type(e).__name__}: {e}")
+            with turn:
+                hint = await background.io_bound(model_problem) or f"The model did not answer ({type(e).__name__})."
+                ui.label(hint).classes("banner problem").props("role=alert")
+            self.input.value = question
+        else:
+            message = self.message(question, reply)
+            self.state.messages += [{"role": "human", "content": question}, message]
+            save_chat(self.state)
+            with turn:
+                self.draw_answer(question, message, reply.updates, time.monotonic() - started)
+            await self.mark(message)
+        finally:
+            clock.cancel()
+            waiting.delete()
+            self.busy = False
+            self.button.enable()
+            self.scroll()
+
+    @staticmethod
+    def message(question: str, reply: Reply) -> dict:
+        checked = lights(question, reply.answer, reply.sources, reply.evidence)
+        return {
+            "role": "ai",
+            "content": reply.answer,
+            "rows": used_rows(question, reply.sources),
+            "other": [s for s in reply.sources if s["kind"] != "sheet"],
+            "lights": [asdict(light) for light in checked],
+        }
+
+    def draw_answer(self, question: str, message: dict, updates: list[dict] = (), seconds: float = 0) -> None:
+        ui.markdown(safe_markdown(message["content"])).classes("answer")
+        for update in updates:
+            self.draw_change(update)
+        if message.get("lights"):
+            names = {True: "white", False: "red", None: "off"}
+            words = {True: "passed", False: "failed", None: "not checked"}
+            items = "".join(
+                f'<li><span class="lamp {names[x["passed"]]}" role="img" aria-label="{words[x["passed"]]}"></span>'
+                f'<span>{escape(x["name"])}</span><span class="quiet">{escape(x["text"])}</span></li>'
+                for x in message["lights"]
+            )
+            ui.html(f'<ul class="lights">{items}</ul>', sanitize=False)
+        rows = message.get("rows", [])
+        for row in rows[:4]:
+            label = f"{row['sheet']} {row['ref']}: {row['text']}"
+            button(label, lambda r=row: self.open_row(r)).props("align=left").classes("source-row small")
+        if len(rows) > 4:
+            button(f"Show all {len(rows)} rows in the sheet", lambda: self.mark(message, True)).props(
+                "align=left"
+            ).classes("source-row small")
+        for source in message.get("other", []):
+            place = f", {source['place']}" if source.get("place") else ""
+            with ui.expansion(f"{source['title']}{place}").classes("w-full small").props("dense"):
+                ui.label(source["text"]).classes("passage")
+        if seconds:
+            ui.label(f"{seconds:.0f} s").classes("quiet small")
+
+    def draw_change(self, update: dict) -> None:
+        with ui.element("div").classes("change") as box:
+            ui.label(f"Change {update['sheet']} {update['cell']}?").classes("question")
+            if update["label"]:
+                ui.label(update["label"])
+            ui.label(f"{update['old'] or 'empty'} → {update['new']}").classes("values")
+
+            async def save():
+                try:
+                    result = await background.io_bound(apply_cell_update, self.state.athlete, update)
+                except Exception as e:
+                    result = f"Not saved: {type(e).__name__}."
+                await self.panel.load(update["sheet"])
+                self.panel.draw()
+                finish(result)
+
+            def finish(text: str):
+                box.clear()
+                with box:
+                    ui.label(text).props("role=status")
+
+            with ui.row():
+                button("Write to the sheet", save, main=True)
+                button("Do not write", lambda: finish("Not written."))
+
+    async def open_row(self, row: dict) -> None:
+        show_view(self.work, self.work.view, True)
+        await self.panel.show(row["sheet"], [row["ref"]])
+
+    async def mark(self, message: dict, open_sheet: bool = False) -> None:
+        rows = message.get("rows", [])
+        if open_sheet:
+            show_view(self.work, self.work.view, True)
+        if rows:
+            sheet = rows[-1]["sheet"]
+            await self.panel.show(sheet, [r["ref"] for r in rows if r["sheet"] == sheet])
+        else:
+            await self.panel.show(self.panel.title, [])
+
+    async def mark_last(self) -> None:
+        await self.mark(self.state.messages[-1])
+
+    async def upload(self, event) -> None:
+        if self.state.uploads is None:
+            self.state.uploads = create_chat_vectorstore(self.state.id)
+        try:
+            count = await add_upload(event.file, self.state.uploads)
+            ui.notify(f"{event.file.name} added to this chat ({count} passages).")
+        except Exception as e:
+            app_logger.warning(f"Upload failed: {type(e).__name__}: {e}")
+            ui.notify(f"{event.file.name} could not be read.", color="negative")
+
+    def scroll(self) -> None:
+        ui.run_javascript("setTimeout(() => { const l = document.getElementById('log'); l.scrollTop = l.scrollHeight }, 80)")
+
+
+async def add_upload(file, store) -> int:
+    """Make a PDF or text file searchable in one chat."""
+    data = await file.read()
+    if file.name.lower().endswith(".pdf"):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "upload.pdf"
+            path.write_bytes(data)
+            docs = load_pdf(path, source=file.name)
+    else:
+        docs = load_text(data.decode("utf-8"), source=file.name)
+    await background.io_bound(store.add_documents, docs)
+    return len(docs)
 
 
 @app.get("/health")
 def health_check():
-    """Health check endpoint for monitoring."""
-    return Response(
-        content='{"status": "ok", "service": "coach-copilot"}',
-        media_type="application/json",
-    )
+    """Health check for monitoring."""
+    return Response('{"status": "ok", "service": "coach-copilot"}', media_type="application/json")
 
 
 def run():
-    app_logger.info("Starting Coach Copilot...")
-    app_logger.info("Checking knowledge base...")
+    app_logger.info("Reading the knowledge files")
     try:
         index_base_knowledge()
     except Exception as e:
-        app_logger.warning(f"Could not index base knowledge: {e}")
-
+        app_logger.warning(f"The knowledge files are not searchable: {e}")
     ui.run(
-        title="Coach",
-        favicon="🏋",
+        title="Coach Copilot",
         host=settings.host,
         port=settings.port,
         reload=False,

@@ -108,7 +108,7 @@ def record_meet_result(
 
 @tool
 def get_pr_history(lift: str = "", config: RunnableConfig = None) -> str:
-    """Get personal record (PR) history for competition lifts."""
+    """All competitions (versenyek): records (PR) for each lift, and how the total changed."""
     athlete = current_athlete(config)
     if not athlete:
         return NO_ATHLETE
@@ -156,7 +156,7 @@ def get_pr_history(lift: str = "", config: RunnableConfig = None) -> str:
 
 @tool
 def compare_to_competition(meet_name: str = "", config: RunnableConfig = None) -> str:
-    """Compare current training context to latest (or selected) competition results."""
+    """The latest competition (legutóbbi verseny), or a named one: lifts, total and place."""
     athlete = current_athlete(config)
     if not athlete:
         return NO_ATHLETE

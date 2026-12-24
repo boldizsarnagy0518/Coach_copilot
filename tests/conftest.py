@@ -35,12 +35,21 @@ def as_athlete(name: str | None) -> dict:
     return {"configurable": {"athlete": name} if name else {}}
 
 
+def small_block(squat: str, bench: str) -> list[list[str]]:
+    return [
+        ["", "Week 1"],
+        ["Monday", "Exercise", "Sets", "Reps", "Weight", "RPE", "Actual"],
+        ["", "Squat", "4", "5", squat, "7", ""],
+        ["", "Bench press", "4", "5", bench, "7", ""],
+    ]
+
+
 @pytest.fixture
 def two_athletes(monkeypatch, tmp_path):
     """Two fictional athletes with their own spreadsheet and one empty database."""
     sheets = {
-        ANNA: FakeSpreadsheet(ANNA, {"C1B1": [["Squat", "101"], ["Bench", "51"]]}),
-        BELA: FakeSpreadsheet(BELA, {"C1B1": [["Squat", "202"], ["Bench", "152"]]}),
+        ANNA: FakeSpreadsheet(ANNA, {"C1B1": small_block("101", "51")}),
+        BELA: FakeSpreadsheet(BELA, {"C1B1": small_block("202", "152")}),
     }
     client = FakeClient(list(sheets.values()))
     monkeypatch.setattr("src.tools.sheets._get_client", lambda *a, **k: client)

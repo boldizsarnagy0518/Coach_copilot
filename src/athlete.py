@@ -9,9 +9,9 @@ from langchain_core.runnables import RunnableConfig
 NO_ATHLETE = "Error: no athlete is logged in, so this tool did not run."
 
 
-def run_config(athlete: str) -> dict:
+def run_config(athlete: str, uploads=None) -> dict:
     """Configuration for one request of the logged-in athlete."""
-    return {"configurable": {"athlete": athlete}}
+    return {"configurable": {"athlete": athlete, "uploads": uploads}}
 
 
 def current_athlete(config: RunnableConfig | None) -> str:

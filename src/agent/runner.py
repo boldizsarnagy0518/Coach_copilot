@@ -9,22 +9,63 @@ from src.agent.graph import build_graph
 from src.athlete import run_config
 
 
+HISTORY = 10  # earlier messages that the model sees
+
+
+def text_of(content) -> str:
+    """Text of a model answer. Gemini can return a list of parts."""
+    if isinstance(content, str):
+        return content
+    return "".join(p.get("text", "") if isinstance(p, dict) else str(p) for p in content or [])
+
+
 @dataclass
 class Reply:
     """The answer and what it is based on."""
 
     answer: str = ""
-    route: str = ""
-    steps: list[str] = field(default_factory=list)
     tools: list[str] = field(default_factory=list)
     sources: list[dict] = field(default_factory=list)
-    updates: list[dict] = field(default_factory=list)
+    updates: list[dict] = field(default_factory=list)  # proposed changes, not written yet
+    evidence: list[str] = field(default_factory=list)  # texts that the model has seen
+
+
+# Titles for tools whose result is a short text.
+TITLES = {
+    "list_training_sheets": "Training blocks",
+    "get_rpe_history": "RPE log",
+    "log_rpe": "RPE log",
+    "get_pr_history": "Meet results",
+    "compare_to_competition": "Meet results",
+    "record_meet_result": "Meet results",
+    "calculate_e1rm": "Calculator",
+    "calculate_ipf_gl": "Calculator",
+    "calculate_plates": "Calculator",
+    "competition_countdown": "Calculator",
+    "search_web": "Web search",
+    "load_youtube_transcript": "YouTube transcript",
+}
+
+
+def read_tool_message(message: ToolMessage, reply: Reply) -> None:
+    """Keep what a tool found, so the interface can show it next to the answer."""
+    reply.tools.append(message.name)
+    artifact = message.artifact or {}
+    if "update" in artifact:
+        reply.updates.append(artifact["update"])
+    failed = message.status == "error" or message.content.startswith("Error")
+    sources = artifact.get("sources", [])
+    if not sources and not failed and message.name in TITLES:
+        sources = [{"kind": "tool", "title": TITLES[message.name], "text": message.content}]
+    if sources or "update" in artifact:
+        reply.evidence.append(message.content)
+    reply.sources += sources
 
 
 async def chat(
     user_input: str,
     athlete: str,
-    chat_store=None,
+    uploads=None,
     chat_history: list[tuple[str, str]] | None = None,
     on_step: Callable[[str], None] | None = None,
 ) -> Reply:
@@ -32,38 +73,27 @@ async def chat(
 
     Args:
         athlete: The logged-in athlete. Every tool works on this athlete's data only.
-        chat_store: Documents uploaded in this chat.
+        uploads: Vector store with the documents uploaded in this chat.
         chat_history: Earlier messages as ("human" | "ai", text).
-        on_step: Called with the name of each finished step.
+        on_step: Called with the name of each finished step: agent or tools.
     """
     if not athlete:
         raise PermissionError("No athlete is logged in.")
 
     kinds = {"human": HumanMessage, "ai": AIMessage}
-    messages = [kinds[role](text) for role, text in chat_history or []]
-    inputs = {
-        "input": user_input,
-        "chat_history": [*messages, HumanMessage(user_input)],
-        "chat_store": chat_store,
-    }
-
+    earlier = [kinds[role](text) for role, text in (chat_history or [])[-HISTORY:]]
     reply = Reply()
     async for event in build_graph().astream(
-        inputs, config=run_config(athlete), stream_mode="updates"
+        {"messages": [*earlier, HumanMessage(user_input)]},
+        config=run_config(athlete, uploads),
+        stream_mode="updates",
     ):
         for step, update in event.items():
-            update = update or {}
-            reply.steps.append(step)
-            reply.route = update.get("input_type", reply.route)
-            reply.answer = update.get("answer", reply.answer)
-            reply.sources += update.get("sources", [])
-            for message in update.get("chat_history", []):
+            for message in update["messages"]:
                 if isinstance(message, ToolMessage):
-                    reply.tools.append(message.name)
-                    artifact = message.artifact or {}
-                    reply.sources += artifact.get("sources", [])
-                    if "update" in artifact:
-                        reply.updates.append(artifact["update"])
+                    read_tool_message(message, reply)
+                elif not message.tool_calls:
+                    reply.answer = text_of(message.content)
             if on_step:
                 on_step(step)
     return reply

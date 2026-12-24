@@ -8,18 +8,21 @@ import src.app as ui_app
 from src.agent.runner import chat
 
 from src.tools import ALL_TOOLS
+from src.tools.knowledge import search_knowledge
 from src.tools.meet_tracker import (
     compare_to_competition,
     get_pr_history,
     record_meet_result,
 )
 from src.tools.rpe_logger import get_rpe_history, log_rpe
-from src.tools.sheets import list_training_sheets, read_training_sheet
+from src.tools.sheets import list_training_sheets, read_training_sheet, update_training_cell
 from tests.conftest import ANNA, BELA, as_athlete
 
 DATA_TOOLS = [
     (read_training_sheet, {}),
     (list_training_sheets, {}),
+    (search_knowledge, {"query": "brace"}),
+    (update_training_cell, {"exercise": "squat", "week": "1", "field": "actual", "value": "1"}),
     (log_rpe, {"exercise": "squat", "weight": 100, "reps": 5, "rpe": 7}),
     (get_rpe_history, {"days": 7}),
     (
@@ -40,7 +43,7 @@ def test_each_athlete_reads_their_own_sheet(two_athletes):
 
 def test_model_cannot_choose_the_athlete(two_athletes):
     out = read_training_sheet.invoke(
-        {"athlete": BELA, "sheet_name": BELA, "config": as_athlete(BELA)},
+        {"athlete": BELA, "block": BELA, "config": as_athlete(BELA)},
         config=as_athlete(ANNA),
     )
     assert "202" not in out
@@ -91,7 +94,7 @@ async def test_chat_refuses_without_a_login():
 def test_saved_chats_are_separate_in_one_browser(monkeypatch):
     browser = {"athlete_name": ANNA}
     monkeypatch.setattr(ui_app, "app", SimpleNamespace(storage=SimpleNamespace(user=browser)))
-    ui_app.save_session(ui_app.SessionState(messages=[{"role": "user", "content": "Anna only"}]))
-    assert len(ui_app.get_user_sessions()) == 1
+    ui_app.save_chat(ui_app.ChatState(messages=[{"role": "human", "content": "Anna only"}]))
+    assert len(ui_app.saved_chats()) == 1
     browser["athlete_name"] = BELA
-    assert ui_app.get_user_sessions() == []
+    assert ui_app.saved_chats() == []

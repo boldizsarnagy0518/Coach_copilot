@@ -1,12 +1,39 @@
-"""The agent graph."""
+"""The agent graph: the model calls tools until it can answer."""
 
-from langgraph.graph import END, StateGraph
+from datetime import date
+
+from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
+from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode
 
-from src.agent import nodes
-from src.agent.state import AgentState
-from src.tools import ALL_TOOLS
+from src.llm import get_llm
+from src.prompts import SYSTEM_PROMPT
+from src.tools import ALL_TOOLS, available_tools
 from src.utils.logger import agent_logger
+
+MAX_TOOL_CALLS = 4
+
+
+def calls_this_turn(messages: list) -> int:
+    count = 0
+    for message in reversed(messages):
+        if isinstance(message, HumanMessage):
+            break
+        count += isinstance(message, ToolMessage)
+    return count
+
+
+def agent(state: MessagesState) -> dict:
+    """Call a tool or write the answer."""
+    llm = get_llm()
+    if calls_this_turn(state["messages"]) < MAX_TOOL_CALLS:
+        llm = llm.bind_tools(available_tools())
+    # The start of the prompt is the same all day, so Ollama can reuse it.
+    system = SystemMessage(f"{SYSTEM_PROMPT}\nToday is {date.today():%A, %Y-%m-%d}.")
+    response = llm.invoke([system, *state["messages"]])
+    if response.tool_calls:
+        agent_logger.info(f"Tools: {[t['name'] for t in response.tool_calls]}")
+    return {"messages": [response]}
 
 
 def tool_error(error: Exception) -> str:
@@ -16,38 +43,12 @@ def tool_error(error: Exception) -> str:
 
 
 def build_graph():
-    graph = StateGraph(AgentState)
-    graph.add_node("reformulate", nodes.reformulate_query)
-    graph.add_node("classify", nodes.classify_input)
-    graph.add_node("small_talk", nodes.generate_small_talk)
-    graph.add_node("plan", nodes.plan_step)
-    graph.add_node("retrieve", nodes.retrieve)
-    graph.add_node("grade_documents", nodes.grade_documents)
-    graph.add_node("generate", nodes.generate)
-    graph.add_node("agent", nodes.agent_with_tools)
-    graph.add_node(
-        "tools", ToolNode(ALL_TOOLS, messages_key="chat_history", handle_tool_errors=tool_error)
-    )
-
-    graph.set_entry_point("reformulate")
-    graph.add_edge("reformulate", "classify")
+    graph = StateGraph(MessagesState)
+    graph.add_node("agent", agent)
+    graph.add_node("tools", ToolNode(ALL_TOOLS, handle_tool_errors=tool_error))
+    graph.add_edge(START, "agent")
     graph.add_conditional_edges(
-        "classify",
-        lambda s: s.input_type,
-        {"small_talk": "small_talk", "command": "agent", "question": "plan"},
-    )
-    graph.add_edge("small_talk", END)
-    graph.add_edge("plan", "retrieve")
-    graph.add_edge("retrieve", "grade_documents")
-    graph.add_conditional_edges(
-        "grade_documents",
-        lambda s: "agent" if s.web_search_needed else "generate",
-        ["agent", "generate"],
-    )
-    graph.add_edge("generate", END)
-    # The agent answers itself when it has no more tool calls.
-    graph.add_conditional_edges(
-        "agent", lambda s: END if s.answer else "tools", ["tools", END]
+        "agent", lambda s: "tools" if s["messages"][-1].tool_calls else END, ["tools", END]
     )
     graph.add_edge("tools", "agent")
     return graph.compile()

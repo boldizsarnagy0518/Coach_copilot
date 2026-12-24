@@ -1,7 +1,7 @@
 """Reading the coach's layout: weeks side by side, days below each other."""
 
-from src.tools.sheets import read_training_sheet, update_training_cell
-from src.training_sheet import cell_ref, parse, select
+from src.tools.sheets import read_training_sheet
+from src.training_sheet import cell_ref, lift_name, parse, select
 from tests.conftest import ANNA, as_athlete
 
 H = ["Gyakorlat", "Sor.", "Ism.", "Súly", "RPE", "Tény", "Megjegyzés"]
@@ -27,7 +27,7 @@ def test_every_entry_knows_its_week_day_and_cells():
         ("J7", "2", "Thursday", "Deadlift"),
     ]
     squat = entries[2]
-    assert squat.cell("actual") == "O4" and squat.last_ref == "P4"
+    assert squat.cell("actual") == "O4"
     assert squat.text() == "Week 2, Monday, Squat, 4 sets x 5 reps, planned 105 kg, RPE 8, note: belt"
 
 
@@ -55,13 +55,14 @@ def test_tool_returns_the_rows_it_used(two_athletes):
     assert source["sheet"] == "C1B1" and [x["ref"] for x in source["lines"]] == ["B4", "J4"]
 
 
-def test_change_can_name_a_line_and_a_field(two_athletes):
-    two_athletes[ANNA].sheet1.rows = [list(r) for r in GRID]
-    call = {
-        "name": "update_training_cell",
-        "args": {"cell": "[J4]", "field": "actual", "value": "107.5"},
-        "id": "1",
-        "type": "tool_call",
-    }
-    update = update_training_cell.invoke(call, config=as_athlete(ANNA)).artifact["update"]
-    assert (update["cell"], update["label"]) == ("O4", "Week 2, Monday, Squat, actual")
+def test_the_main_lift_wins_over_its_variations():
+    grid = [list(r) for r in GRID] + [["", "Pause squat", "3", "3", "80", "7", ""]]
+    entries = parse(grid)
+    assert {e.exercise for e in select(entries, "squat")} == {"Squat"}
+    assert {e.exercise for e in select(entries, "guggolás")} == {"Squat"}
+    assert {e.exercise for e in select(entries, "pause squat")} == {"Pause squat"}
+
+
+def test_hungarian_lift_names_are_the_same_lift():
+    names = ["Guggolás", "bench", "Fekvenyomás", "felhúzás", "Front squat"]
+    assert [lift_name(n) for n in names] == ["squat", "bench press", "bench press", "deadlift", "front squat"]

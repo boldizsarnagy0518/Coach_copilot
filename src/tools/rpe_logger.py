@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field
 
 from src.athlete import NO_ATHLETE, current_athlete
 from src.config import settings
+from src.training_sheet import lift_name
 
 
 def _get_db_connection():
@@ -49,7 +50,7 @@ def log_rpe(
     notes: str = "",
     config: RunnableConfig = None,
 ) -> str:
-    """Log Rate of Perceived Exertion (RPE) for a set."""
+    """Save a finished set in the RPE log: exercise, weight, reps, RPE."""
     athlete = current_athlete(config)
     if not athlete:
         return NO_ATHLETE
@@ -64,7 +65,7 @@ def log_rpe(
             INSERT INTO rpe_logs (athlete, exercise, weight, reps, rpe, notes)
             VALUES (?, ?, ?, ?, ?, ?)
             """,
-            [athlete, exercise.lower(), weight, reps, rpe, notes],
+            [athlete, lift_name(exercise), weight, reps, rpe, notes],
         )
 
         result = conn.execute(
@@ -74,7 +75,7 @@ def log_rpe(
             WHERE athlete = ? AND LOWER(exercise) = LOWER(?)
             AND timestamp >= CURRENT_TIMESTAMP - INTERVAL 7 DAY
             """,
-            [athlete, exercise],
+            [athlete, lift_name(exercise)],
         ).fetchone()
 
         avg_rpe = result[0] if result and result[0] else rpe
@@ -95,7 +96,7 @@ def log_rpe(
 def get_rpe_history(
     exercise: str = "", days: int = 7, config: RunnableConfig = None
 ) -> str:
-    """Get RPE history for an exercise over a time period."""
+    """The RPE log: how hard the logged sets of the last days were."""
     athlete = current_athlete(config)
     if not athlete:
         return NO_ATHLETE
@@ -112,7 +113,7 @@ def get_rpe_history(
             ORDER BY timestamp DESC
             LIMIT 20
             """,
-            [athlete, exercise, exercise, days],
+            [athlete, lift_name(exercise), lift_name(exercise), max(1, abs(days))],
         ).fetchall()
 
         if not result:

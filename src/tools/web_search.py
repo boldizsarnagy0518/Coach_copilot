@@ -13,7 +13,7 @@ class WebSearchInput(BaseModel):
 
 @tool(args_schema=WebSearchInput)
 def search_web(query: str) -> str:
-    """Search the web for information. Use when local knowledge is insufficient or user asks about recent events."""
+    """Search the web. Use it only when search_knowledge found nothing, or when the user asks for the web."""
     try:
         from ddgs import DDGS
 
@@ -48,7 +48,7 @@ class CompetitionCountdownInput(BaseModel):
 def competition_countdown(
     competition_date: str, competition_name: str = "Competition"
 ) -> str:
-    """Calculate days until a powerlifting competition. Helps with peaking and preparation planning."""
+    """Days until a future competition. Use it only when the user gives a date."""
     try:
         comp_date = datetime.strptime(competition_date, "%Y-%m-%d").date()
         today = date.today()

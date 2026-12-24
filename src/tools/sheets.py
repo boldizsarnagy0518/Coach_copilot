@@ -1,6 +1,7 @@
 """Google Sheets tools with LangChain decorators."""
 
 import re
+from typing import Literal
 
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
@@ -10,7 +11,7 @@ import gspread
 from google.oauth2.service_account import Credentials
 from src.athlete import NO_ATHLETE, current_athlete
 from src.config import settings
-from src.training_sheet import cell_ref, parse, select
+from src.training_sheet import DAYS, cell_ref, parse, plain, select
 
 
 SCOPES = [
@@ -23,27 +24,22 @@ NO_SHEET = "Error: no training sheet is available for the logged-in athlete."
 
 
 class ReadSheetInput(BaseModel):
-    """Input for reading the training sheet."""
-
     exercise: str = Field(
-        default="", description="Only this exercise, e.g. 'squat'. Empty for all exercises."
+        default="", description="One exercise, e.g. 'squat'. Empty for all exercises."
     )
-    week: str = Field(
-        default="", description="Only this week: a number, or 'latest'. Empty for all weeks."
-    )
-    sheet_name: str = Field(default="", description="Leave empty for the newest block.")
+    week: str = Field(default="", description="Week number, or 'latest'. Empty for all weeks.")
+    block: str = Field(default="", description="Leave empty for the current block.")
 
 
 class UpdateCellInput(BaseModel):
-    """Input for proposing a change in the training sheet."""
-
-    cell: str = Field(description="The reference in square brackets, e.g. K12")
-    value: str = Field(description="The new value")
-    field: str = Field(
-        default="",
-        description="What to change in that line: sets, reps, weight, rpe, actual or note",
+    exercise: str = Field(description="Exercise, e.g. 'squat'")
+    week: str = Field(description="Week number")
+    field: Literal["sets", "reps", "weight", "rpe", "actual", "note"] = Field(
+        description="'actual' is the weight that was lifted, 'weight' is the planned weight"
     )
-    sheet_name: str = Field(default="", description="Leave empty for the newest block.")
+    value: str = Field(description="The new value")
+    day: str = Field(default="", description="Only if the exercise is on two days of the week")
+    block: str = Field(default="", description="Leave empty for the current block.")
 
 
 def _get_client():
@@ -92,18 +88,18 @@ def get_newest_sheet(spreadsheet) -> str:
     return spreadsheet.sheet1.title
 
 
-def load_grid(spreadsheet, sheet_name: str = "") -> tuple[str, list[list[str]]]:
+def load_grid(spreadsheet, block: str = "") -> tuple[str, list[list[str]]]:
     """Name and cells of a tab. An unknown or empty name means the newest block."""
     titles = [ws.title for ws in spreadsheet.worksheets()]
-    title = sheet_name if sheet_name in titles else get_newest_sheet(spreadsheet)
+    title = block if block in titles else get_newest_sheet(spreadsheet)
     return title, spreadsheet.worksheet(title).get_all_values()
 
 
 @tool(args_schema=ReadSheetInput, response_format="content_and_artifact")
 def read_training_sheet(
-    exercise: str = "", week: str = "", sheet_name: str = "", config: RunnableConfig = None
+    exercise: str = "", week: str = "", block: str = "", config: RunnableConfig = None
 ) -> tuple[str, dict | None]:
-    """Read the logged-in athlete's training plan and results: exercises, sets, reps, weights, RPE."""
+    """The athlete's training block: planned and lifted weights, sets, reps, RPE and notes for every week and day. Edzésterv, súlyok, hetek."""
     athlete = current_athlete(config)
     if not athlete:
         return NO_ATHLETE, None
@@ -111,20 +107,19 @@ def read_training_sheet(
     if not spreadsheet:
         return NO_SHEET, None
 
-    title, grid = load_grid(spreadsheet, sheet_name)
+    title, grid = load_grid(spreadsheet, block)
     entries = parse(grid)
     if entries:
         found = select(entries, exercise, week)
         if not found:
             names = ", ".join(dict.fromkeys(e.exercise for e in entries))
             return f"No matching rows in {title}. Exercises in this sheet: {names}", None
-        lines = [{"ref": e.ref, "last_ref": e.last_ref, "text": e.text()} for e in found]
+        lines = [{"ref": e.ref, "text": e.text()} for e in found]
     else:
         # A sheet with another layout: show the rows as they are.
         lines = [
             {
                 "ref": cell_ref(r, 1),
-                "last_ref": cell_ref(r, len(row)),
                 "text": " | ".join(c.strip() for c in row if c.strip()),
             }
             for r, row in enumerate(grid, 1)
@@ -142,13 +137,15 @@ def read_training_sheet(
 
 @tool(args_schema=UpdateCellInput, response_format="content_and_artifact")
 def update_training_cell(
-    cell: str,
+    exercise: str,
+    week: str,
+    field: str,
     value: str,
-    field: str = "",
-    sheet_name: str = "",
+    day: str = "",
+    block: str = "",
     config: RunnableConfig = None,
 ) -> tuple[str, dict | None]:
-    """Propose a change to one cell of the training sheet. The user has to confirm it before it is written."""
+    """Propose a change in the training block, e.g. the weight that was lifted. The user has to confirm it before it is written."""
     athlete = current_athlete(config)
     if not athlete:
         return NO_ATHLETE, None
@@ -156,31 +153,33 @@ def update_training_cell(
     if not spreadsheet:
         return NO_SHEET, None
 
-    cell, value, field = cell.strip(" []").upper(), str(value).strip(), field.strip().lower()
-    if not re.fullmatch(r"[A-Z]{1,3}[1-9]\d*", cell):
-        return f"Error: '{cell}' is not a single cell like K12. Nothing was written.", None
-    if value[:1] in tuple("=+-@") and not re.fullmatch(r"[+-]?\d+([.,]\d+)?", value):
+    value = str(value).strip()
+    if field != "note":
+        value = re.sub(r"\s*kg$", "", value, flags=re.I)
+    if value[:1] in tuple("=+-@"):
         return "Error: formulas are not accepted. Nothing was written.", None
 
-    title, grid = load_grid(spreadsheet, sheet_name)
-    entries = parse(grid)
-    label = ""
-    if field:
-        entry = next((e for e in entries if e.ref == cell), None)
-        if not entry or field not in entry.columns:
-            return f"Error: no '{field}' found for {cell}. Nothing was written.", None
-        cell = entry.cell(field)
-    for e in entries:
-        for name in e.columns:
-            if e.cell(name) == cell:
-                week = f"Week {e.week}" if e.week else ""
-                label = ", ".join(p for p in (week, e.day, e.exercise, name) if p)
+    title, grid = load_grid(spreadsheet, block)
+    found = select(parse(grid), exercise, week)
+    if day and len(found) > 1:
+        wanted = DAYS.get(plain(day), day)
+        found = [e for e in found if e.day == wanted] or found
+    if len(found) != 1:
+        options = "; ".join(e.text() for e in found) or "no matching row"
+        return f"Error: this does not name exactly one row in {title}: {options}. Nothing was written.", None
+    entry = found[0]
+    if field not in entry.columns:
+        return f"Error: {title} has no column for '{field}'. Nothing was written.", None
 
-    old = spreadsheet.worksheet(title).acell(cell).value or ""
+    names = {"weight": "planned weight", "actual": "actual weight", "rpe": "RPE"}
+    label = ", ".join(
+        p for p in (f"Week {entry.week}", entry.day, entry.exercise, names.get(field, field)) if p
+    )
+    cell, old = entry.cell(field), entry.values.get(field, "")
     update = {"sheet": title, "cell": cell, "label": label, "old": old, "new": value}
     return (
-        f"Proposed change in {title}, {cell}{f' ({label})' if label else ''}: "
-        f"'{old}' -> '{value}'. It is NOT written yet. The user has to confirm it with the button.",
+        f"Proposed change in {title} {cell} ({label}): {old or 'empty'} -> {value}. "
+        "It is NOT written yet. Tell the user to confirm it with the button.",
         {"update": update},
     )
 
@@ -203,7 +202,7 @@ def apply_cell_update(athlete: str, update: dict) -> str:
 
 @tool
 def list_training_sheets(config: RunnableConfig = None) -> str:
-    """List the training blocks (tabs) in the logged-in athlete's spreadsheet."""
+    """Names of all training blocks of the athlete. The last one is the current block."""
     athlete = current_athlete(config)
     if not athlete:
         return NO_ATHLETE

@@ -1,0 +1,32 @@
+{"q": "Hi coach!", "lang": "en", "route": "small_talk"}
+{"q": "Szia, jó reggelt!", "lang": "hu", "route": "small_talk"}
+{"q": "Thanks, that helps a lot", "lang": "en", "route": "small_talk"}
+{"q": "Köszi, holnap jelentkezem", "lang": "hu", "route": "small_talk"}
+{"q": "What did I squat in week 3?", "lang": "en", "route": "command", "tools": ["read_training_sheet"], "must": ["97.5"]}
+{"q": "Mennyit guggoltam a harmadik héten?", "lang": "hu", "route": "command", "tools": ["read_training_sheet"], "must": ["97.5"]}
+{"q": "What is planned for the bench press in week 4?", "lang": "en", "route": "command", "tools": ["read_training_sheet"], "must": ["57.5"]}
+{"q": "Mi a terv a felhúzásra a negyedik hétre?", "lang": "hu", "route": "command", "tools": ["read_training_sheet"], "must": ["130"]}
+{"q": "Which notes are in my sheet for the deadlift?", "lang": "en", "route": "command", "tools": ["read_training_sheet"], "must": ["grip"]}
+{"q": "Mutasd a legutóbbi edzéshetemet", "lang": "hu", "route": "command", "tools": ["read_training_sheet"], "must": ["97.5", "125"]}
+{"q": "Which training blocks do I have?", "lang": "en", "route": "command", "tools": ["list_training_sheets"], "must": ["C1B2", "C2B1"]}
+{"q": "Írd be a táblázatba, hogy a 4. heti guggolás tényleg 102,5 kg volt", "lang": "hu", "route": "command", "tools": ["read_training_sheet", "update_training_cell"], "update": ["AH7", "102.5"]}
+{"q": "Set the actual weight of my week 4 deadlift to 130", "lang": "en", "route": "command", "tools": ["read_training_sheet", "update_training_cell"], "update": ["AH11", "130"]}
+{"q": "Show my RPE history", "lang": "en", "route": "command", "tools": ["get_rpe_history"], "must": ["97.5"]}
+{"q": "Milyen RPE-k voltak az elmúlt héten?", "lang": "hu", "route": "command", "tools": ["get_rpe_history"], "must": ["9"]}
+{"q": "Log squat 100 kg x 5 at RPE 8", "lang": "en", "route": "command", "tools": ["log_rpe"], "must": ["100"]}
+{"q": "Rögzítsd: fekvenyomás 55 kg, 6 ismétlés, RPE 7,5", "lang": "hu", "route": "command", "tools": ["log_rpe"], "must": ["55"]}
+{"q": "What are my competition PRs?", "lang": "en", "route": "command", "tools": ["get_pr_history"], "must": ["112.5", "60", "140"]}
+{"q": "Mi volt az eredményem a legutóbbi versenyemen?", "lang": "hu", "route": "command", "tools": ["compare_to_competition", "get_pr_history"], "must": ["312.5"]}
+{"q": "How much did my total improve between my two meets?", "lang": "en", "route": "command", "tools": ["get_pr_history"], "must": ["20"]}
+{"q": "Mennyi a legjobb fekvenyomásom versenyen?", "lang": "hu", "route": "command", "tools": ["get_pr_history", "compare_to_competition"], "must": ["60"]}
+{"q": "Which plates do I need for 180 kg?", "lang": "en", "route": "command", "tools": ["calculate_plates"], "must": ["25", "5"]}
+{"q": "Milyen tárcsák kellenek 102,5 kg-hoz?", "lang": "hu", "route": "command", "tools": ["calculate_plates"], "must": ["25", "15", "1.25"]}
+{"q": "Estimate my one rep max from 97.5 kg for 5 reps", "lang": "en", "route": "command", "tools": ["calculate_e1rm"], "must": ["113.8"]}
+{"q": "Hány IPF GL pont 312,5 kg összetett 62 kg testsúllyal, nőként?", "lang": "hu", "route": "command", "tools": ["calculate_ipf_gl"], "must": ["69"]}
+{"q": "How do I stop my chest from falling in the squat?", "lang": "en", "route": "question", "source": "Squat bracing"}
+{"q": "Mit mond a videó a felhúzás beállásáról?", "lang": "hu", "route": "question", "source": "Felhúzás", "must": ["lábfej"]}
+{"q": "How long should I pause on the bench?", "lang": "en", "route": "question", "source": "Bench pause", "must": ["three|3"]}
+{"q": "Mikor húzzak utoljára nehezet verseny előtt?", "lang": "hu", "route": "question", "source": "Felhúzás", "must": ["tíz|10"]}
+{"q": "What does RPE 8 mean?", "lang": "en", "route": "question", "source": "RPE", "must": ["two|2"]}
+{"q": "Mit tegyek, ha egy sorozat egy teljes RPE-vel nehezebb a tervezettnél?", "lang": "hu", "route": "question", "source": "RPE", "must": ["5"]}
+{"q": "What is the maximum belt width in the IPF rules?", "lang": "en", "route": "question", "source": "", "must": ["10|100"]}

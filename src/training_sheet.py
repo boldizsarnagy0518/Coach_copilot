@@ -35,9 +35,10 @@ DAYS = {
     "vasarnap": "Sunday",
 }
 DAYS |= {day.lower(): day for day in DAYS.values()}
+# The first name is the competition lift as it is written in the sheet and the log.
 LIFTS = [
     ("squat", "guggol"),
-    ("bench", "fekvenyom", "fekve"),
+    ("bench press", "bench", "fekvenyom", "fekve"),
     ("deadlift", "felhuz"),
 ]
 _WEEK = re.compile(r"(?:week|het)\s*(\d+)|(\d+)\.?\s*(?:week|het)\b")
@@ -82,10 +83,6 @@ class Entry:
     @property
     def ref(self) -> str:
         return cell_ref(self.row, self.col)
-
-    @property
-    def last_ref(self) -> str:
-        return cell_ref(self.row, max(self.columns.values(), default=self.col))
 
     def cell(self, name: str) -> str:
         return cell_ref(self.row, self.columns[name])
@@ -167,12 +164,23 @@ def _day(keys, top, bottom, start, end) -> str:
     return ""
 
 
+def lift_name(exercise: str) -> str:
+    """'Guggolás' or 'bench' -> the name of the competition lift. Other names stay the same."""
+    name = plain(exercise)
+    for lift, *others in LIFTS:
+        if name == lift or name in others or any(name.startswith(o) and " " not in name for o in others):
+            return lift
+    return name
+
+
 def select(entries: list[Entry], exercise: str = "", week: str = "") -> list[Entry]:
     """Entries of one exercise and one week. 'latest' is the last week with a result."""
-    wanted = plain(exercise)
-    if wanted:
-        names = next((group for group in LIFTS if any(n in wanted for n in group)), (wanted,))
-        entries = [e for e in entries if any(n in plain(e.exercise) for n in names)]
+    if wanted := lift_name(exercise):
+        exact = [e for e in entries if lift_name(e.exercise) == wanted]
+        partly = [e for e in entries if wanted in plain(e.exercise)]
+        lifts = [group for group in LIFTS if any(name in wanted for name in group)]
+        same_lift = [e for e in entries if any(n in plain(e.exercise) for g in lifts for n in g)]
+        entries = exact or partly or same_lift
     if week:
         number = re.search(r"\d+", str(week))
         if number:
