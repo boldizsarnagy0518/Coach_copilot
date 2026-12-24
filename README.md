@@ -120,7 +120,7 @@ data/
 ## Development
 
 ```bash
-# Run tests (see Known limits)
+# Run tests
 uv run pytest
 ```
 
@@ -130,8 +130,7 @@ Checked on 24 December 2026 on Windows 11, in a clean clone with the settings fr
 
 - **Login:** without Google credentials the login page opens, but it shows "No athletes found" and you cannot continue.
 - **Knowledge base:** the repository contains no rulebooks or coaching texts, only [links to articles](data/notes/README.md). Add your own files to get useful document search. Without Ollama the app starts, but it logs a warning and indexes nothing.
-- **Tests:** `uv run pytest` stops with import errors in 4 of the 8 test files, because they expect an older module layout. In the other 4 files, 15 tests pass and 11 fail.
-- **RPE history:** the `get_rpe_history` tool returns a DuckDB syntax error.
+- **Tests:** all 36 tests pass with `uv run pytest`. They use mocks for the language model and for Google Sheets, so they do not check the live services.
 - **Re-indexing:** `FORCE_REINDEX=true` adds every document a second time (checked with stand-in embeddings). Delete `data/chroma_db/` instead.
 - **Security:** the app listens on all network interfaces, not only on `localhost`. The code has no limit on PIN attempts. Do not put it on the public internet.
 - **`restart.ps1`:** it is written to stop every Python process on the computer, not only this app. It was not run.

@@ -35,15 +35,17 @@ def test_classify_llm_call(mock_client_getter, mock_state):
     assert result["input_type"] == "command"
 
 
-@patch("src.agent.nodes.reformulate_agent")
-def test_reformulate_query(mock_agent, mock_state):
+@patch("src.agent.nodes.get_reformulate_agent")
+def test_reformulate_query(mock_get_agent, mock_state):
     """Test reformulation agent call (PydanticAI)."""
     mock_state.input = "that thing"
 
     # Mock PydanticAI RunResult
     mock_result = MagicMock()
     mock_result.data = ReformulationResult(reformulated="bench press", was_changed=True)
+    mock_agent = MagicMock()
     mock_agent.run_sync.return_value = mock_result
+    mock_get_agent.return_value = mock_agent
 
     result = reformulate_query(mock_state)
     assert result["reformulated_input"] == "bench press"
