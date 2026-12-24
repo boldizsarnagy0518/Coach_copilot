@@ -494,51 +494,12 @@ async def send(input_field, container, state: SessionState):
             state.athlete_name,
             state.chat_store,
             chat_history=history_objects,
-            include_thinking=True,
             on_step=update_status,
         )
-
-        response = result["answer"]
-        thinking_steps = result["thinking"]
-
+        response = result.answer
         thinking_ui.delete()
-
-        # Display simplified thinking summary (compact single line, no emojis)
-        if state.thinking_enabled and thinking_steps:
-            # User-friendly translations (no emojis)
-            node_names = {
-                "reformulate": "Understanding",
-                "classify": "Analyzing",
-                "plan": "Planning",
-                "retrieve": "Searching",
-                "grade_documents": "Evaluating",
-                "call_agent": "Thinking",
-                "tools": "Using tools",
-                "generate": "Writing",
-                "small_talk": "Responding",
-            }
-            type_names = {
-                "small_talk": "quick reply",
-                "command": "action",
-                "complex_question": "deep search",
-            }
-
-            # Build compact flow with user-friendly names
-            flow_parts = []
-            for step in thinking_steps:
-                friendly_name = node_names.get(step["node"], step["node"])
-                if "classified_as" in step:
-                    friendly_type = type_names.get(
-                        step["classified_as"], step["classified_as"]
-                    )
-                    friendly_name += f" ({friendly_type})"
-                flow_parts.append(friendly_name)
-
-            # Show as compact inline text
-            with container:
-                ui.label(f"{' → '.join(flow_parts)}").classes(
-                    "text-xs text-[#555] mb-1"
-                )
+        with container:
+            ui.label(" → ".join(result.steps)).classes("text-xs text-[#555] mb-1")
 
         # Update session history
         state.messages.append({"role": "user", "content": text})

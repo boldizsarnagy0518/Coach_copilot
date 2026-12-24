@@ -292,8 +292,10 @@ def suggest_youtube_search(query: str) -> str:
 Tip: Check {CHANNEL_HANDLE} first for specific powerlifting technique guidance."""
 
 
-ALL_TOOLS = [
-    load_youtube_transcript,
+TRANSCRIPT_TOOLS = [load_youtube_transcript]
+
+# These need YOUTUBE_API_KEY and YOUTUBE_CHANNEL_ID.
+CHANNEL_TOOLS = [
     get_coach_channel_info,
     search_channel_videos,
     get_video_details,

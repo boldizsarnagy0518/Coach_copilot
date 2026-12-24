@@ -1,0 +1,29 @@
+Classify this user input for a powerlifting coach assistant:
+
+"{question}"
+
+Categories:
+- small_talk: Greetings, thanks, goodbye, emojis, casual chat (NO data needed)
+- command: ANY request about the USER's personal data, training, sheets, calculations, PRs, schedule, RPE, or competitions
+- question: ONLY general powerlifting knowledge NOT about the user (definitions, rules, techniques)
+
+KEY DISTINCTION: If the user asks about THEIR data ("my", "I", schedule, training block, RPE, history), it's COMMAND.
+
+Examples:
+- "Hello!" → small_talk
+- "Thanks" → small_talk
+- "Goodbye, see you!" → small_talk
+- "What was my best squat?" → command
+- "Summarize my training block" → command
+- "Calculate IPF points for 500 total" → command
+- "What plates for 180kg?" → command
+- "Show my RPE history" → command
+- "Log my squat 150kg x 3 @ RPE 8" → command
+- "Show my PRs" → command
+- "Record my meet results" → command
+- "Compare my training to competition" → command
+- "What is RPE?" → question
+- "How does peaking work?" → question
+- "What are the IPF rules for bench?" → question
+
+When uncertain, default to 'command'.

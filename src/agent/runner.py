@@ -1,113 +1,69 @@
-"""Agent entry point."""
+"""Runs one question through the agent graph."""
 
-from langchain_core.messages import HumanMessage, AIMessage
+from collections.abc import Callable
+from dataclasses import dataclass, field
+
+from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
+
 from src.agent.graph import build_graph
 from src.athlete import run_config
-from typing import Callable, Optional
 
-# User-friendly step names (no emojis per user request)
-STEP_NAMES = {
-    "reformulate": "Understanding query...",
-    "classify": "Analyzing intent...",
-    "plan": "Planning response...",
-    "retrieve": "Searching documents...",
-    "grade_documents": "Evaluating relevance...",
-    "call_agent": "Processing...",
-    "tools": "Using tools...",
-    "generate": "Writing response...",
-    "small_talk": "Responding...",
-}
+
+@dataclass
+class Reply:
+    """The answer and what it is based on."""
+
+    answer: str = ""
+    route: str = ""
+    steps: list[str] = field(default_factory=list)
+    tools: list[str] = field(default_factory=list)
+    sources: list[dict] = field(default_factory=list)
+    updates: list[dict] = field(default_factory=list)
 
 
 async def chat(
     user_input: str,
     athlete: str,
     chat_store=None,
-    chat_history: list = None,
-    include_thinking: bool = False,
-    on_step: Optional[Callable[[str], None]] = None,
-) -> str | dict:
-    """Run the agent graph with user input.
+    chat_history: list[tuple[str, str]] | None = None,
+    on_step: Callable[[str], None] | None = None,
+) -> Reply:
+    """Answer one question.
 
     Args:
-        user_input: The user's question
-        athlete: Name of the logged-in athlete. Every tool works on this athlete's data.
-        chat_store: Optional chat-specific vector store
-        chat_history: Optional conversation history
-        include_thinking: If True, returns dict with 'answer' and 'thinking' steps
-        on_step: Optional callback called with user-friendly step name on each step
-
-    Returns:
-        str: Just the answer (default)
-        dict: {'answer': str, 'thinking': list} if include_thinking=True
+        athlete: The logged-in athlete. Every tool works on this athlete's data only.
+        chat_store: Documents uploaded in this chat.
+        chat_history: Earlier messages as ("human" | "ai", text).
+        on_step: Called with the name of each finished step.
     """
     if not athlete:
         raise PermissionError("No athlete is logged in.")
 
-    app = build_graph()
-
-    # Convert history to LangChain format
-    lc_history = []
-    if chat_history:
-        for role, text in chat_history:
-            if role == "human":
-                lc_history.append(HumanMessage(content=text))
-            elif role == "ai":
-                lc_history.append(AIMessage(content=text))
-
+    kinds = {"human": HumanMessage, "ai": AIMessage}
+    messages = [kinds[role](text) for role, text in chat_history or []]
     inputs = {
         "input": user_input,
-        "chat_history": lc_history,
+        "chat_history": [*messages, HumanMessage(user_input)],
         "chat_store": chat_store,
     }
 
-    # Stream through steps to capture thinking
-    thinking_steps = []
-    result = None
-
-    async for event in app.astream(
+    reply = Reply()
+    async for event in build_graph().astream(
         inputs, config=run_config(athlete), stream_mode="updates"
     ):
-        for node_name, state_update in event.items():
-            # Call real-time callback if provided
+        for step, update in event.items():
+            update = update or {}
+            reply.steps.append(step)
+            reply.route = update.get("input_type", reply.route)
+            reply.answer = update.get("answer", reply.answer)
+            reply.sources += update.get("sources", [])
+            for message in update.get("chat_history", []):
+                if isinstance(message, ToolMessage):
+                    reply.tools.append(message.name)
+                    artifact = message.artifact or {}
+                    reply.sources += artifact.get("sources", [])
+                    if "update" in artifact:
+                        reply.updates.append(artifact["update"])
             if on_step:
-                friendly_name = STEP_NAMES.get(node_name, node_name)
-                on_step(friendly_name)
-
-            # Capture each step for thinking display
-            step_info = {"node": node_name}
-
-            if "reformulated_input" in state_update:
-                step_info["reformulated"] = state_update["reformulated_input"]
-            if "input_type" in state_update:
-                step_info["classified_as"] = state_update["input_type"]
-            if "plan" in state_update and state_update["plan"]:
-                step_info["plan"] = (
-                    state_update["plan"][:200] + "..."
-                    if len(state_update.get("plan", "")) > 200
-                    else state_update.get("plan", "")
-                )
-            if "web_search_needed" in state_update:
-                step_info["web_search_needed"] = state_update["web_search_needed"]
-            if "answer" in state_update:
-                result = state_update
-
-            thinking_steps.append(step_info)
-
-    answer = result.get("answer", "") if result else ""
-
-    if include_thinking:
-        return {"answer": answer, "thinking": thinking_steps}
-    return answer
-
-
-def generate_graph_image(path: str = "agent_graph.png"):
-    """Generate the graph visualization."""
-    app = build_graph()
-    try:
-        image_data = app.get_graph().draw_mermaid_png()
-        with open(path, "wb") as f:
-            f.write(image_data)
-        print(f"Graph saved to {path}")
-    except Exception as e:
-        print(f"Could not draw graph: {e}")
+                on_step(step)
+    return reply
