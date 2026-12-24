@@ -83,7 +83,7 @@ User Question
 ## Run
 
 ```bash
-uv sync --group dev
+uv sync
 uv run coach
 ```
 

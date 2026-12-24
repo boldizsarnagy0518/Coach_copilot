@@ -1,6 +1,7 @@
-"""Seed data for DuckDB athlete database.
+"""Create a local DuckDB file with fictional sample data.
 
-Run this script to populate the database with sample data for testing.
+No athlete, competition or result in this file is real.
+A database that already has rows is left unchanged.
 Usage: uv run python -m src.utils.seed_data
 """
 
@@ -10,7 +11,7 @@ from src.config import settings
 
 
 def seed_database():
-    """Populate the database with sample training and competition data."""
+    """Fill an empty database with fictional training and competition data."""
     conn = duckdb.connect(str(settings.duckdb_path))
 
     # Create tables if they don't exist
@@ -50,31 +51,20 @@ def seed_database():
         conn.close()
         return
 
-    print("Seeding database with sample data...")
+    print("Seeding database with fictional sample data...")
 
     # ==================== RPE LOGS ====================
-    # Simulated training week
+    # Invented, round numbers. Dates are relative so the 7-day history has rows.
     now = datetime.now()
+    note = "Fictional sample"
 
     rpe_data = [
-        # Monday - Squat Day
-        (now - timedelta(days=6), "squat", 140.0, 5, 7.0, "Warm-up set"),
-        (now - timedelta(days=6), "squat", 160.0, 3, 8.0, "Working set 1"),
-        (now - timedelta(days=6), "squat", 170.0, 2, 8.5, "Working set 2"),
-        (now - timedelta(days=6), "leg press", 200.0, 10, 7.0, ""),
-        # Wednesday - Bench Day
-        (now - timedelta(days=4), "bench press", 100.0, 5, 7.0, "Warm-up"),
-        (now - timedelta(days=4), "bench press", 115.0, 3, 8.0, "Working set 1"),
-        (now - timedelta(days=4), "bench press", 120.0, 2, 8.5, "Paused"),
-        (now - timedelta(days=4), "overhead press", 60.0, 8, 7.5, ""),
-        # Friday - Deadlift Day
-        (now - timedelta(days=2), "deadlift", 180.0, 3, 7.5, "Warm-up"),
-        (now - timedelta(days=2), "deadlift", 200.0, 2, 8.5, "Working set 1"),
-        (now - timedelta(days=2), "deadlift", 210.0, 1, 9.0, "Top single"),
-        (now - timedelta(days=2), "romanian deadlift", 120.0, 8, 7.0, "Accessory"),
-        # Today - Light session
-        (now, "squat", 120.0, 5, 6.0, "Recovery"),
-        (now, "bench press", 90.0, 5, 6.0, "Recovery"),
+        (now - timedelta(days=5), "squat", 100.0, 5, 6.0, note),
+        (now - timedelta(days=5), "squat", 110.0, 3, 7.0, note),
+        (now - timedelta(days=3), "bench press", 50.0, 5, 6.0, note),
+        (now - timedelta(days=3), "bench press", 55.0, 3, 7.0, note),
+        (now - timedelta(days=1), "deadlift", 150.0, 5, 6.0, note),
+        (now - timedelta(days=1), "deadlift", 160.0, 3, 7.0, note),
     ]
 
     for ts, exercise, weight, reps, rpe, notes in rpe_data:
@@ -86,43 +76,11 @@ def seed_database():
     print(f"  Added {len(rpe_data)} RPE log entries")
 
     # ==================== MEET RESULTS ====================
+    # These competitions do not exist.
     meet_data = [
-        # First competition (6 months ago)
-        (
-            "2025-07-01",
-            "Budapest Cup 2025",
-            "83kg",
-            180.0,
-            115.0,
-            210.0,
-            505.0,
-            3,
-            "First meet",
-        ),
-        # Second competition (3 months ago)
-        (
-            "2025-10-15",
-            "Hungarian Nationals 2025",
-            "83kg",
-            195.0,
-            125.0,
-            225.0,
-            545.0,
-            2,
-            "PR total!",
-        ),
-        # Most recent
-        (
-            "2025-12-01",
-            "Winter Classic 2025",
-            "83kg",
-            200.0,
-            130.0,
-            235.0,
-            565.0,
-            1,
-            "All PRs! First place!",
-        ),
+        ("2001-01-01", "Fictional Open 1", "83kg", 100.0, 50.0, 150.0, 300.0, 3, note),
+        ("2002-01-01", "Fictional Open 2", "83kg", 110.0, 55.0, 165.0, 330.0, 2, note),
+        ("2003-01-01", "Fictional Open 3", "83kg", 120.0, 60.0, 180.0, 360.0, 1, note),
     ]
 
     for meet_date, name, wc, sq, bn, dl, total, placing, notes in meet_data:
