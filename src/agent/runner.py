@@ -2,6 +2,7 @@
 
 from langchain_core.messages import HumanMessage, AIMessage
 from src.agent.graph import build_graph
+from src.athlete import run_config
 from typing import Callable, Optional
 
 # User-friendly step names (no emojis per user request)
@@ -20,6 +21,7 @@ STEP_NAMES = {
 
 async def chat(
     user_input: str,
+    athlete: str,
     chat_store=None,
     chat_history: list = None,
     include_thinking: bool = False,
@@ -29,6 +31,7 @@ async def chat(
 
     Args:
         user_input: The user's question
+        athlete: Name of the logged-in athlete. Every tool works on this athlete's data.
         chat_store: Optional chat-specific vector store
         chat_history: Optional conversation history
         include_thinking: If True, returns dict with 'answer' and 'thinking' steps
@@ -38,6 +41,9 @@ async def chat(
         str: Just the answer (default)
         dict: {'answer': str, 'thinking': list} if include_thinking=True
     """
+    if not athlete:
+        raise PermissionError("No athlete is logged in.")
+
     app = build_graph()
 
     # Convert history to LangChain format
@@ -59,7 +65,9 @@ async def chat(
     thinking_steps = []
     result = None
 
-    async for event in app.astream(inputs, stream_mode="updates"):
+    async for event in app.astream(
+        inputs, config=run_config(athlete), stream_mode="updates"
+    ):
         for node_name, state_update in event.items():
             # Call real-time callback if provided
             if on_step:

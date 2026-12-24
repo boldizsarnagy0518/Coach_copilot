@@ -1,11 +1,13 @@
 """Google Sheets tools with LangChain decorators."""
 
 from pathlib import Path
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
 import gspread
 from google.oauth2.service_account import Credentials
+from src.athlete import NO_ATHLETE, current_athlete
 from src.config import settings
 
 
@@ -13,6 +15,8 @@ SCOPES = [
     "https://www.googleapis.com/auth/spreadsheets",
     "https://www.googleapis.com/auth/drive.readonly",
 ]
+
+NO_SHEET = "Error: no training sheet is available for the logged-in athlete."
 
 
 class ReadSheetInput(BaseModel):
@@ -45,32 +49,16 @@ def _get_client(credentials_path: str = None):
     return gspread.authorize(creds)
 
 
-def get_sheets_client(spreadsheet_id: str = None):
-    """Get the target Spreadsheet object."""
+def open_athlete_sheet(athlete: str):
+    """Open the spreadsheet whose title is exactly the athlete's name.
+
+    There is no fallback: with no match, or with two equal titles, nothing opens.
+    """
     client = _get_client()
-    if not client:
+    if not client or not athlete:
         return None
-
-    sheet_id = spreadsheet_id or settings.google_sheets_spreadsheet_id
-    if sheet_id:
-        try:
-            return client.open_by_key(sheet_id)
-        except Exception:
-            pass  # Fallback to discovery
-
-    # Auto-discovery
-    try:
-        sheets = client.openall()
-        if not sheets:
-            return None
-
-        for sheet in sheets:
-            if "boldi" in sheet.title.lower() or "training" in sheet.title.lower():
-                return sheet
-        return sheets[0]
-    except Exception as e:
-        print(f"Error finding sheet: {e}")
-        return None
+    matches = client.openall(athlete)
+    return matches[0] if len(matches) == 1 else None
 
 
 def list_all_spreadsheets(credentials_path: str = None) -> list[dict]:
@@ -83,12 +71,6 @@ def list_all_spreadsheets(credentials_path: str = None) -> list[dict]:
         return [{"name": s.title, "id": s.id} for s in client.openall()]
     except Exception:
         return []
-
-
-def get_spreadsheet_by_name(name: str):
-    """Get spreadsheet by exact name."""
-    client = _get_client()
-    return client.open(name) if client else None
 
 
 def get_newest_sheet(spreadsheet) -> str:
@@ -141,11 +123,14 @@ def read_sheet(spreadsheet, sheet_name: str = None) -> list[tuple[int, list[str]
 
 
 @tool(args_schema=ReadSheetInput)
-def read_training_sheet(sheet_name: str = "") -> str:
-    """Read training data from Google Sheets."""
-    spreadsheet = get_sheets_client()
+def read_training_sheet(sheet_name: str = "", config: RunnableConfig = None) -> str:
+    """Read the logged-in athlete's training sheet."""
+    athlete = current_athlete(config)
+    if not athlete:
+        return NO_ATHLETE
+    spreadsheet = open_athlete_sheet(athlete)
     if not spreadsheet:
-        return "Error: Google Sheets not configured."
+        return NO_SHEET
 
     # Always use newest sheet - ignore LLM's guess
     actual_sheet = get_newest_sheet(spreadsheet)
@@ -168,11 +153,16 @@ def read_training_sheet(sheet_name: str = "") -> str:
 
 
 @tool(args_schema=UpdateCellInput)
-def update_training_cell(cell: str, value: str, sheet_name: str = "") -> str:
+def update_training_cell(
+    cell: str, value: str, sheet_name: str = "", config: RunnableConfig = None
+) -> str:
     """Update a specific cell in the training sheet."""
-    spreadsheet = get_sheets_client()
+    athlete = current_athlete(config)
+    if not athlete:
+        return NO_ATHLETE
+    spreadsheet = open_athlete_sheet(athlete)
     if not spreadsheet:
-        return "Error: Google Sheets not configured."
+        return NO_SHEET
 
     target_sheet = sheet_name if sheet_name else get_newest_sheet(spreadsheet)
     try:
@@ -184,11 +174,14 @@ def update_training_cell(cell: str, value: str, sheet_name: str = "") -> str:
 
 
 @tool
-def list_training_sheets() -> str:
+def list_training_sheets(config: RunnableConfig = None) -> str:
     """List available worksheet tabs."""
-    spreadsheet = get_sheets_client()
+    athlete = current_athlete(config)
+    if not athlete:
+        return NO_ATHLETE
+    spreadsheet = open_athlete_sheet(athlete)
     if not spreadsheet:
-        return "Error: Google Sheets not configured."
+        return NO_SHEET
 
     sheets = [ws.title for ws in spreadsheet.worksheets()]
     return f"Worksheets ({len(sheets)}): " + ", ".join(sheets)

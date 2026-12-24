@@ -1,9 +1,11 @@
 """Meet results tracker with DuckDB persistence."""
 
 import duckdb
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
+from src.athlete import NO_ATHLETE, current_athlete
 from src.config import settings
 
 
@@ -21,10 +23,13 @@ def _get_db_connection():
             deadlift DOUBLE,
             total DOUBLE,
             place INTEGER,
-            notes VARCHAR DEFAULT ''
+            notes VARCHAR DEFAULT '',
+            athlete VARCHAR
         )
         """
     )
+    # Rows from older versions have no athlete. They stay stored but are not shown.
+    conn.execute("ALTER TABLE meet_results ADD COLUMN IF NOT EXISTS athlete VARCHAR")
     return conn
 
 
@@ -51,29 +56,29 @@ def record_meet_result(
     weight_class: str = "",
     placing: int = 0,
     notes: str = "",
+    config: RunnableConfig = None,
 ) -> str:
     """Record a competition/meet result."""
+    athlete = current_athlete(config)
+    if not athlete:
+        return NO_ATHLETE
+
     conn = None
     try:
         total = squat + bench + deadlift
 
         conn = _get_db_connection()
+        previous_best = conn.execute(
+            "SELECT MAX(total) FROM meet_results WHERE athlete = ?", [athlete]
+        ).fetchone()[0]
         conn.execute(
             """
-            INSERT INTO meet_results (meet_date, meet_name, weight_class, squat, bench, deadlift, total, place, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO meet_results
+            (athlete, meet_date, meet_name, weight_class, squat, bench, deadlift, total, place, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            [meet_date, meet_name, weight_class, squat, bench, deadlift, total, placing, notes],
+            [athlete, meet_date, meet_name, weight_class, squat, bench, deadlift, total, placing, notes],
         )
-
-        prev_best = conn.execute(
-            """
-            SELECT MAX(total) as best_total
-            FROM meet_results
-            WHERE total < ?
-            """,
-            [total],
-        ).fetchone()
 
         result_msg = (
             f"Recorded: {meet_name} ({meet_date})\n"
@@ -86,8 +91,8 @@ def record_meet_result(
         if placing > 0:
             result_msg += f" | Placing: {placing}"
 
-        if prev_best and prev_best[0]:
-            diff = total - prev_best[0]
+        if previous_best:
+            diff = total - previous_best
             if diff > 0:
                 result_msg += f"\nPR! +{diff}kg over previous best"
             elif diff < 0:
@@ -102,8 +107,12 @@ def record_meet_result(
 
 
 @tool
-def get_pr_history(lift: str = "") -> str:
+def get_pr_history(lift: str = "", config: RunnableConfig = None) -> str:
     """Get personal record (PR) history for competition lifts."""
+    athlete = current_athlete(config)
+    if not athlete:
+        return NO_ATHLETE
+
     conn = None
     try:
         conn = _get_db_connection()
@@ -111,42 +120,31 @@ def get_pr_history(lift: str = "") -> str:
             """
             SELECT meet_date, meet_name, squat, bench, deadlift, total
             FROM meet_results
+            WHERE athlete = ?
             ORDER BY meet_date ASC
-            """
+            """,
+            [athlete],
         ).fetchall()
 
         if not result:
             return "No competition results recorded yet."
 
         lines = ["Competition PR History:"]
-        pr_squat = pr_bench = pr_deadlift = pr_total = 0
+        best = {"squat": 0, "bench": 0, "deadlift": 0, "total": 0}
+        wanted = [name for name in best if name in lift.lower()] or list(best)
 
-        for date, name, sq, bn, dl, total in result:
-            date_str = str(date)[:10] if date else "Unknown"
-            prs_hit = []
-
-            if sq and sq > pr_squat:
-                pr_squat = sq
-                prs_hit.append(f"Squat {sq}kg")
-            if bn and bn > pr_bench:
-                pr_bench = bn
-                prs_hit.append(f"Bench {bn}kg")
-            if dl and dl > pr_deadlift:
-                pr_deadlift = dl
-                prs_hit.append(f"Deadlift {dl}kg")
-            if total and total > pr_total:
-                pr_total = total
-                prs_hit.append(f"Total {total}kg")
-
-            if prs_hit or not lift:
-                lines.append(f"  {date_str} - {name}")
-                if prs_hit:
-                    lines.append(f"    PRs: {', '.join(prs_hit)}")
+        for meet_date, meet_name, *numbers in result:
+            prs = []
+            for name, value in zip(best, numbers):
+                if value and value > best[name]:
+                    best[name] = value
+                    if name in wanted:
+                        prs.append(f"{name.title()} {value}kg")
+            if prs:
+                lines.append(f"  {meet_date} - {meet_name}: {', '.join(prs)}")
 
         lines.append("\nCurrent All-Time PRs:")
-        lines.append(
-            f"  Squat: {pr_squat}kg | Bench: {pr_bench}kg | Deadlift: {pr_deadlift}kg | Total: {pr_total}kg"
-        )
+        lines.append("  " + " | ".join(f"{n.title()}: {best[n]}kg" for n in wanted))
 
         return "\n".join(lines)
     except Exception as e:
@@ -157,32 +155,26 @@ def get_pr_history(lift: str = "") -> str:
 
 
 @tool
-def compare_to_competition(meet_name: str = "") -> str:
+def compare_to_competition(meet_name: str = "", config: RunnableConfig = None) -> str:
     """Compare current training context to latest (or selected) competition results."""
+    athlete = current_athlete(config)
+    if not athlete:
+        return NO_ATHLETE
+
     conn = None
     try:
         conn = _get_db_connection()
 
-        if meet_name:
-            result = conn.execute(
-                """
-                SELECT meet_date, meet_name, squat, bench, deadlift, total, weight_class, place
-                FROM meet_results
-                WHERE LOWER(meet_name) LIKE LOWER(?)
-                ORDER BY meet_date DESC
-                LIMIT 1
-                """,
-                [f"%{meet_name}%"],
-            ).fetchone()
-        else:
-            result = conn.execute(
-                """
-                SELECT meet_date, meet_name, squat, bench, deadlift, total, weight_class, place
-                FROM meet_results
-                ORDER BY meet_date DESC
-                LIMIT 1
-                """
-            ).fetchone()
+        result = conn.execute(
+            """
+            SELECT meet_date, meet_name, squat, bench, deadlift, total, weight_class, place
+            FROM meet_results
+            WHERE athlete = ? AND LOWER(meet_name) LIKE LOWER(?)
+            ORDER BY meet_date DESC
+            LIMIT 1
+            """,
+            [athlete, f"%{meet_name}%"],
+        ).fetchone()
 
         if not result:
             return "No competition results found for comparison."

@@ -1,96 +1,53 @@
-"""Unit tests for meet tracker tool."""
+"""Meet results, stored in a real temporary database."""
 
-from unittest.mock import patch
-
-import duckdb
 import pytest
 
+from src.tools.meet_tracker import (
+    compare_to_competition,
+    get_pr_history,
+    record_meet_result,
+)
+from tests.conftest import ANNA, as_athlete
 
-@pytest.fixture
-def mock_db_connection():
-    conn = duckdb.connect(":memory:")
-    conn.execute(
-        """
-        CREATE TABLE IF NOT EXISTS meet_results (
-            meet_date DATE NOT NULL,
-            meet_name VARCHAR NOT NULL,
-            weight_class VARCHAR,
-            squat DOUBLE,
-            bench DOUBLE,
-            deadlift DOUBLE,
-            total DOUBLE,
-            place INTEGER,
-            notes VARCHAR DEFAULT ''
-        )
-        """
-    )
-    return conn
+pytestmark = pytest.mark.usefixtures("two_athletes")
+ME = as_athlete(ANNA)
 
 
-@patch("src.tools.meet_tracker._get_db_connection")
-def test_record_meet_success(mock_get_conn, mock_db_connection):
-    mock_get_conn.return_value = mock_db_connection
-
-    from src.tools.meet_tracker import record_meet_result
-
-    result = record_meet_result.invoke(
-        {
-            "meet_name": "National Championships 2025",
-            "meet_date": "2025-06-15",
-            "squat": 200.0,
-            "bench": 140.0,
-            "deadlift": 240.0,
-            "weight_class": "83kg",
-            "placing": 1,
-        }
+def record(name, day, squat, bench, deadlift, **extra):
+    return record_meet_result.invoke(
+        {"meet_name": name, "meet_date": day, "squat": squat, "bench": bench, "deadlift": deadlift, **extra},
+        config=ME,
     )
 
-    assert "Recorded" in result
-    assert "580" in result
+
+def test_empty():
+    assert "No competition results" in get_pr_history.invoke({}, config=ME)
+    assert "No competition results" in compare_to_competition.invoke({}, config=ME)
 
 
-@patch("src.tools.meet_tracker._get_db_connection")
-def test_get_pr_history_empty(mock_get_conn, mock_db_connection):
-    mock_get_conn.return_value = mock_db_connection
-
-    from src.tools.meet_tracker import get_pr_history
-
-    result = get_pr_history.invoke({})
-    assert "No competition results" in result
+def test_record_shows_total_and_place():
+    out = record("Spring Open", "2025-06-15", 200, 140, 240, weight_class="83kg", placing=1)
+    assert "580.0kg @ 83kg | Placing: 1" in out
 
 
-@patch("src.tools.meet_tracker._get_db_connection")
-def test_get_pr_history_with_data(mock_get_conn, mock_db_connection):
-    mock_get_conn.return_value = mock_db_connection
-
-    mock_db_connection.execute(
-        """
-        INSERT INTO meet_results (meet_date, meet_name, squat, bench, deadlift, total)
-        VALUES (?, ?, ?, ?, ?, ?)
-        """,
-        ["2025-01-15", "Test Meet", 200.0, 140.0, 240.0, 580.0],
-    )
-
-    from src.tools.meet_tracker import get_pr_history
-
-    result = get_pr_history.invoke({})
-    assert "Test Meet" in result
+def test_a_total_below_the_best_is_not_a_pr():
+    record("One", "2024-01-01", 200, 100, 200)
+    assert "PR! +100.0kg" in record("Two", "2025-01-01", 250, 100, 250)
+    out = record("Three", "2025-06-01", 225, 100, 225)
+    assert "PR!" not in out and "50.0kg below previous best" in out
 
 
-@patch("src.tools.meet_tracker._get_db_connection")
-def test_compare_to_competition_latest(mock_get_conn, mock_db_connection):
-    mock_get_conn.return_value = mock_db_connection
+def test_history_and_latest_meet():
+    record("Old Meet", "2024-01-01", 200, 140, 240)
+    record("New Meet", "2025-01-01", 210, 135, 250)
+    history = get_pr_history.invoke({}, config=ME)
+    assert "Squat: 210.0kg | Bench: 140.0kg | Deadlift: 250.0kg" in history
+    assert "New Meet" in compare_to_competition.invoke({}, config=ME)
+    assert "Old Meet" in compare_to_competition.invoke({"meet_name": "old"}, config=ME)
 
-    mock_db_connection.execute(
-        """
-        INSERT INTO meet_results (meet_date, meet_name, squat, bench, deadlift, total, weight_class)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        """,
-        ["2025-06-01", "Recent Meet", 200.0, 140.0, 240.0, 580.0, "83kg"],
-    )
 
-    from src.tools.meet_tracker import compare_to_competition
-
-    result = compare_to_competition.invoke({})
-    assert "Recent Meet" in result
-    assert "580" in result
+def test_history_can_be_limited_to_one_lift():
+    record("Old Meet", "2024-01-01", 200, 140, 240)
+    record("New Meet", "2025-01-01", 210, 135, 250)
+    bench = get_pr_history.invoke({"lift": "bench"}, config=ME)
+    assert "Bench 140.0kg" in bench and "Squat" not in bench and "New Meet" not in bench

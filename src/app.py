@@ -12,13 +12,7 @@ from fastapi import Response
 
 from src.agent.runner import chat
 from src.rag import create_chat_vectorstore, load_pdf, load_text, index_base_knowledge
-from src.tools.sheets import (
-    get_sheets_client,
-    get_newest_sheet,
-    read_sheet,
-    list_all_spreadsheets,
-    get_spreadsheet_by_name,
-)
+from src.tools.sheets import list_all_spreadsheets
 from src.config import settings
 from src.utils.logger import app_logger
 
@@ -40,16 +34,20 @@ class SessionState(BaseModel):
     chat_store: Any = None
     messages: List[Dict[str, str]] = Field(default_factory=list)
     athlete_name: str = ""
-    athlete_spreadsheet: Any = None
     thinking_enabled: bool = True  # Show chain-of-thought by default
 
     class Config:
         arbitrary_types_allowed = True
 
 
+def _sessions_key() -> str:
+    """Two athletes can use one browser, so each has a separate list of chats."""
+    return f"sessions:{app.storage.user.get('athlete_name', '')}"
+
+
 def get_user_sessions() -> List[Dict]:
-    """Get all sessions for current user."""
-    return app.storage.user.get("sessions", [])
+    """Saved chats of the logged-in athlete in this browser."""
+    return app.storage.user.get(_sessions_key(), [])
 
 
 def save_session(state: SessionState):
@@ -79,14 +77,14 @@ def save_session(state: SessionState):
 
     # Keep only last MAX_SESSIONS
     sessions = sessions[:MAX_SESSIONS]
-    app.storage.user["sessions"] = sessions
+    app.storage.user[_sessions_key()] = sessions
 
 
 def delete_session(session_id: str):
     """Delete a session."""
     sessions = get_user_sessions()
     sessions = [s for s in sessions if s["id"] != session_id]
-    app.storage.user["sessions"] = sessions
+    app.storage.user[_sessions_key()] = sessions
 
 
 def add_styles():
@@ -273,7 +271,6 @@ def main(session_id: str = None):
 
     state.chat_store = create_chat_vectorstore(state.session_id)
     state.athlete_name = athlete_name
-    state.athlete_spreadsheet = get_spreadsheet_by_name(athlete_name)
 
     ui.dark_mode().enable()
     add_styles()
@@ -483,15 +480,6 @@ async def send(input_field, container, state: SessionState):
             thinking_label.set_text(step_name)
 
     try:
-        sheets_context = ""
-        if "training" in text.lower() or "sheet" in text.lower():
-            spreadsheet = state.athlete_spreadsheet or get_sheets_client()
-            if spreadsheet:
-                newest = get_newest_sheet(spreadsheet)
-                data = read_sheet(spreadsheet, newest)
-                if data:
-                    sheets_context = f"\n\nTraining data from {newest} ({state.athlete_name}):\n{str(data[:10])}"
-
         # Convert messages to LangChain format
         history_objects = []
         for msg in state.messages:
@@ -502,7 +490,8 @@ async def send(input_field, container, state: SessionState):
 
         # Get response with thinking steps and real-time updates
         result = await chat(
-            text + sheets_context,
+            text,
+            state.athlete_name,
             state.chat_store,
             chat_history=history_objects,
             include_thinking=True,

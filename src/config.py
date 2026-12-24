@@ -28,7 +28,6 @@ class Settings(BaseSettings):
     duckdb_path: Path = Path("./data/athlete_data.duckdb")
 
     google_sheets_credentials_path: Path = Path("secrets/credentials.json")
-    google_sheets_spreadsheet_id: str | None = None
 
     athlete_pins: str = "{}"
 

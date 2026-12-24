@@ -1,9 +1,11 @@
 """RPE Logger tool with DuckDB persistence."""
 
 import duckdb
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
 
+from src.athlete import NO_ATHLETE, current_athlete
 from src.config import settings
 
 
@@ -18,10 +20,13 @@ def _get_db_connection():
             weight DOUBLE NOT NULL,
             reps INTEGER NOT NULL,
             rpe DOUBLE NOT NULL,
-            notes VARCHAR DEFAULT ''
+            notes VARCHAR DEFAULT '',
+            athlete VARCHAR
         )
         """
     )
+    # Rows from older versions have no athlete. They stay stored but are not shown.
+    conn.execute("ALTER TABLE rpe_logs ADD COLUMN IF NOT EXISTS athlete VARCHAR")
     return conn
 
 
@@ -36,8 +41,18 @@ class RPELogInput(BaseModel):
 
 
 @tool(args_schema=RPELogInput)
-def log_rpe(exercise: str, weight: float, reps: int, rpe: float, notes: str = "") -> str:
+def log_rpe(
+    exercise: str,
+    weight: float,
+    reps: int,
+    rpe: float,
+    notes: str = "",
+    config: RunnableConfig = None,
+) -> str:
     """Log Rate of Perceived Exertion (RPE) for a set."""
+    athlete = current_athlete(config)
+    if not athlete:
+        return NO_ATHLETE
     if not 1 <= rpe <= 10:
         return f"Error: RPE must be between 1 and 10. You provided: {rpe}"
 
@@ -46,20 +61,20 @@ def log_rpe(exercise: str, weight: float, reps: int, rpe: float, notes: str = ""
         conn = _get_db_connection()
         conn.execute(
             """
-            INSERT INTO rpe_logs (exercise, weight, reps, rpe, notes)
-            VALUES (?, ?, ?, ?, ?)
+            INSERT INTO rpe_logs (athlete, exercise, weight, reps, rpe, notes)
+            VALUES (?, ?, ?, ?, ?, ?)
             """,
-            [exercise.lower(), weight, reps, rpe, notes],
+            [athlete, exercise.lower(), weight, reps, rpe, notes],
         )
 
         result = conn.execute(
             """
             SELECT AVG(rpe) as avg_rpe, COUNT(*) as count
             FROM rpe_logs
-            WHERE LOWER(exercise) = LOWER(?)
+            WHERE athlete = ? AND LOWER(exercise) = LOWER(?)
             AND timestamp >= CURRENT_TIMESTAMP - INTERVAL 7 DAY
             """,
-            [exercise],
+            [athlete, exercise],
         ).fetchone()
 
         avg_rpe = result[0] if result and result[0] else rpe
@@ -77,35 +92,28 @@ def log_rpe(exercise: str, weight: float, reps: int, rpe: float, notes: str = ""
 
 
 @tool
-def get_rpe_history(exercise: str = "", days: int = 7) -> str:
+def get_rpe_history(
+    exercise: str = "", days: int = 7, config: RunnableConfig = None
+) -> str:
     """Get RPE history for an exercise over a time period."""
+    athlete = current_athlete(config)
+    if not athlete:
+        return NO_ATHLETE
+
     conn = None
     try:
         conn = _get_db_connection()
-
-        if exercise:
-            result = conn.execute(
-                """
-                SELECT timestamp, exercise, weight, reps, rpe, notes
-                FROM rpe_logs
-                WHERE LOWER(exercise) = LOWER(?)
-                AND timestamp >= CURRENT_TIMESTAMP - (? * INTERVAL 1 DAY)
-                ORDER BY timestamp DESC
-                LIMIT 20
-                """,
-                [exercise, days],
-            ).fetchall()
-        else:
-            result = conn.execute(
-                """
-                SELECT timestamp, exercise, weight, reps, rpe, notes
-                FROM rpe_logs
-                WHERE timestamp >= CURRENT_TIMESTAMP - (? * INTERVAL 1 DAY)
-                ORDER BY timestamp DESC
-                LIMIT 20
-                """,
-                [days],
-            ).fetchall()
+        result = conn.execute(
+            """
+            SELECT timestamp, exercise, weight, reps, rpe, notes
+            FROM rpe_logs
+            WHERE athlete = ? AND (? = '' OR LOWER(exercise) = LOWER(?))
+            AND timestamp >= CURRENT_TIMESTAMP - (? * INTERVAL 1 DAY)
+            ORDER BY timestamp DESC
+            LIMIT 20
+            """,
+            [athlete, exercise, exercise, days],
+        ).fetchall()
 
         if not result:
             return f"No RPE logs found for the last {days} days."
