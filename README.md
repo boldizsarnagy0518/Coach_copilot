@@ -70,7 +70,7 @@ The rulebooks belong to their publishers, so this repository does not include th
 - [USA Powerlifting Rulebook](https://www.usapowerlifting.com/rulebook/)
 - [Special Olympics Powerlifting Rules, 2024 (PDF)](https://media.specialolympics.org/resources/sports-essentials/sport-rules/Sports-Essentials-Powerlifting-Rules-2024.pdf)
 
-Put your PDF files in `data/rules/`. Git ignores PDF files in that folder. The app indexes them, together with `data/notes/`, on the first start. If you add a PDF later, stop the app, delete the `data/chroma_db/` folder and start the app again.
+Put your PDF files in `data/rules/`. Git ignores PDF files in that folder. The app indexes them, together with the `.md` files in `data/notes/`, on the first start. If you add a file later, stop the app, delete the `data/chroma_db/` folder and start the app again.
 
 ## Sample Data
 
@@ -102,7 +102,7 @@ src/
 └── utils/
     └── seed_data.py # Fictional sample data
 data/
-├── notes/           # Coaching notes for the knowledge base
+├── notes/           # Links to recommended articles, and your own notes
 └── rules/           # Your own rulebook PDFs (not in Git)
 ```
 
@@ -129,7 +129,7 @@ uv run pytest
 Checked on 24 December 2026 on Windows 11, in a clean clone with the settings from `.env.example`, without Google credentials and without an Ollama server.
 
 - **Login:** without Google credentials the login page opens, but it shows "No athletes found" and you cannot continue.
-- **Knowledge base:** without Ollama the app starts, but it logs a warning and indexes nothing.
+- **Knowledge base:** the repository contains no rulebooks or coaching texts, only [links to articles](data/notes/README.md). Add your own files to get useful document search. Without Ollama the app starts, but it logs a warning and indexes nothing.
 - **Tests:** `uv run pytest` stops with import errors in 4 of the 8 test files, because they expect an older module layout. In the other 4 files, 15 tests pass and 11 fail.
 - **RPE history:** the `get_rpe_history` tool returns a DuckDB syntax error.
 - **Re-indexing:** `FORCE_REINDEX=true` adds every document a second time (checked with stand-in embeddings). Delete `data/chroma_db/` instead.
