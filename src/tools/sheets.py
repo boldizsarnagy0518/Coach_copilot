@@ -1,7 +1,7 @@
 """Google Sheets tools with LangChain decorators."""
 
 import re
-from pathlib import Path
+
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
 from pydantic import BaseModel, Field
@@ -46,17 +46,12 @@ class UpdateCellInput(BaseModel):
     sheet_name: str = Field(default="", description="Leave empty for the newest block.")
 
 
-def _get_client(credentials_path: str = None):
-    """Shared helper to get authenticated gspread client."""
-    creds_path = (
-        Path(credentials_path)
-        if credentials_path
-        else settings.google_sheets_credentials_path
-    )
-    if not creds_path.exists():
+def _get_client():
+    """Google Sheets client, or None without credentials. The demo replaces this."""
+    path = settings.google_sheets_credentials_path
+    if not path.exists():
         return None
-
-    creds = Credentials.from_service_account_file(str(creds_path), scopes=SCOPES)
+    creds = Credentials.from_service_account_file(str(path), scopes=SCOPES)
     return gspread.authorize(creds)
 
 

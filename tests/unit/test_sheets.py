@@ -4,8 +4,8 @@ from src.tools import sheets
 from tests.fakes import FakeClient, FakeSpreadsheet
 
 
-def test_no_credentials_means_no_client(tmp_path):
-    assert sheets._get_client(str(tmp_path / "missing.json")) is None
+def test_no_credentials_means_no_client():
+    assert sheets._get_client() is None
 
 
 def test_newest_block_has_the_highest_cycle_then_block():

@@ -1,141 +1,120 @@
-"""RAG with per-chat document support."""
+"""Search in the user's own rulebooks, notes, video transcripts and uploads."""
 
-import os
-
+import hashlib
+import re
 import uuid
 from pathlib import Path
+
 from langchain_chroma import Chroma
-from langchain_ollama import OllamaEmbeddings
-from langchain_google_genai import GoogleGenerativeAIEmbeddings
 from langchain_community.document_loaders import PyPDFLoader
-from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain_core.documents import Document
+from langchain_google_genai import GoogleGenerativeAIEmbeddings
+from langchain_ollama import OllamaEmbeddings
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+
 from src.config import settings
+from src.transcripts import load_transcript
+from src.utils.logger import app_logger
 
 _splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=100)
 
 
-def get_embeddings():
+def embedding_model() -> str:
     if settings.embedding_provider == "gemini" and settings.gemini_api_key:
+        return settings.gemini_embedding_model
+    return settings.ollama_embedding_model
+
+
+def get_embeddings():
+    if embedding_model() == settings.gemini_embedding_model:
         return GoogleGenerativeAIEmbeddings(
-            model=settings.gemini_embedding_model,
-            google_api_key=settings.gemini_api_key,
+            model=embedding_model(), google_api_key=settings.gemini_api_key
         )
-    return OllamaEmbeddings(
-        model=settings.ollama_embedding_model,
-        base_url=settings.ollama_base_url,
-    )
+    return OllamaEmbeddings(model=embedding_model(), base_url=settings.ollama_base_url)
 
 
-def get_base_vectorstore():
-    """Main knowledge base (rules, notes)."""
+def get_base_vectorstore() -> Chroma:
+    """The knowledge base. Every embedding model has its own collection."""
+    model = re.sub(r"[^a-zA-Z0-9]+", "-", embedding_model()).strip("-")
     return Chroma(
-        collection_name="knowledge",
+        collection_name=f"knowledge-{model}",
         embedding_function=get_embeddings(),
         persist_directory=str(settings.chroma_persist_directory),
+        collection_metadata={"hnsw:space": "cosine"},
     )
 
 
-def create_chat_vectorstore(chat_id: str = None):
-    """Ephemeral vectorstore for uploaded documents in a chat session."""
-    chat_id = chat_id or str(uuid.uuid4())[:8]
+def create_chat_vectorstore(chat_id: str | None = None) -> Chroma:
+    """Documents uploaded in one chat. They are kept in memory only."""
     return Chroma(
-        collection_name=f"chat_{chat_id}",
+        collection_name=f"chat-{chat_id or uuid.uuid4().hex[:8]}",
         embedding_function=get_embeddings(),
+        collection_metadata={"hnsw:space": "cosine"},
     )
 
 
-def load_pdf(path: str) -> list[Document]:
-    loader = PyPDFLoader(path)
-    return _splitter.split_documents(loader.load())
+def load_pdf(path: str | Path, source: str = "") -> list[Document]:
+    pages = PyPDFLoader(str(path)).load()
+    for page in pages:
+        page.metadata = {
+            "source": source or Path(path).name,
+            "place": f"page {page.metadata.get('page', 0) + 1}",
+        }
+    return _splitter.split_documents(pages)
 
 
 def load_text(text: str, source: str = "upload") -> list[Document]:
-    doc = Document(page_content=text, metadata={"source": source})
-    return _splitter.split_documents([doc])
+    return _splitter.split_documents([Document(text, metadata={"source": source})])
 
 
-def index_base_knowledge(force: bool = False):
-    """Index PDFs from data/rules and markdown from data/notes.
+def load_file(path: Path) -> list[Document]:
+    kind = path.parent.name
+    if kind == "transcripts":
+        docs = load_transcript(path)
+    elif path.suffix.lower() == ".pdf":
+        docs = load_pdf(path)
+    else:
+        docs = load_text(path.read_text(encoding="utf-8"), source=path.stem)
+    for doc in docs:
+        doc.metadata["kind"] = {"rules": "rulebook", "notes": "note"}.get(kind, "video")
+    return docs
 
-    Args:
-        force: If True, re-index even if data already exists.
-               Can also be set via FORCE_REINDEX env var.
-    """
 
-    force = force or os.getenv("FORCE_REINDEX", "").lower() in ("true", "1", "yes")
+def knowledge_files() -> dict[str, Path]:
+    """The user's files with their content hash. README files only explain a folder."""
+    patterns = {"rules": [".pdf"], "notes": [".md"], "transcripts": [".srt", ".vtt", ".txt"]}
+    files = {}
+    for folder, suffixes in patterns.items():
+        for path in sorted((Path(settings.knowledge_directory) / folder).glob("*")):
+            if path.suffix.lower() in suffixes and path.stem.lower() != "readme":
+                files[hashlib.sha256(path.name.encode() + path.read_bytes()).hexdigest()] = path
+    return files
 
+
+def index_base_knowledge() -> int:
+    """Index new and changed files, and forget deleted ones. Returns the new passages."""
     store = get_base_vectorstore()
-
-    # Check if already indexed (skip for fast startup)
-    if not force:
-        try:
-            count = store._collection.count()
-            if count > 0:
-                print(
-                    f"Knowledge base already has {count} documents. Skipping indexing."
-                )
-                print("Set FORCE_REINDEX=true to rebuild.")
-                return 0
-        except Exception:
-            pass
-
-    docs = []
-
-    rules_dir = Path("data/rules")
-    if rules_dir.exists():
-        for pdf in rules_dir.glob("*.pdf"):
-            docs.extend(load_pdf(str(pdf)))
-
-    notes_dir = Path("data/notes")
-    if notes_dir.exists():
-        for md in notes_dir.glob("*.md"):
-            text = md.read_text(encoding="utf-8")
-            docs.extend(load_text(text, source=md.name))
-
-    if docs:
-        if force:
-            print("Force re-indexing enabled. Clearing old data...")
-            store.reset_collection()
-        print(f"Indexing {len(docs)} chunks into knowledge base...")
-        store.add_documents(docs)
-    return len(docs)
+    files = knowledge_files()
+    stored = {m["file"] for m in store.get(include=["metadatas"])["metadatas"]}
+    for gone in stored - files.keys():
+        store.delete(where={"file": gone})
+    added = 0
+    for file_hash, path in files.items():
+        if file_hash in stored:
+            continue
+        docs = load_file(path)
+        for doc in docs:
+            doc.metadata["file"] = file_hash
+        if docs:
+            store.add_documents(docs)
+            added += len(docs)
+            app_logger.info(f"Indexed {path.name}: {len(docs)} passages")
+        else:
+            app_logger.warning(f"No text found in {path.name}")
+    return added
 
 
-def search(query: str, store: Chroma = None, k: int = 3) -> str:
+def search(query: str, store: Chroma | None = None, k: int = 4) -> list[tuple[Document, float]]:
+    """Best passages with their similarity (1 = same meaning)."""
     store = store or get_base_vectorstore()
-    results = store.similarity_search(query, k=k)
-    if not results:
-        return ""
-    return "\n\n---\n\n".join(doc.page_content for doc in results)
-
-
-def search_with_scores(
-    query: str, store: Chroma = None, k: int = 10
-) -> list[tuple[Document, float]]:
-    """Search with relevance scores (0-1 scale, higher = more relevant).
-
-    Fetches k documents and returns top 5 by score.
-    """
-    store = store or get_base_vectorstore()
-    try:
-        results = store.similarity_search_with_relevance_scores(query, k=k)
-        # Sort by score descending and take top 5
-        results = sorted(results, key=lambda x: x[1], reverse=True)[:5]
-        return results
-    except Exception as e:
-        print(f"---SEARCH_WITH_SCORES ERROR: {e}---")
-        return []
-
-
-def format_scored_results(results: list[tuple[Document, float]]) -> str:
-    """Format scored results for context with relevance and source indicators."""
-    if not results:
-        return ""
-    formatted = []
-    for doc, score in results:
-        source = doc.metadata.get("source", "knowledge base")
-        formatted.append(
-            f"[Source: {source}] [Relevance: {score:.2f}]\n{doc.page_content}"
-        )
-    return "\n\n---\n\n".join(formatted)
+    return [(doc, 1 - distance) for doc, distance in store.similarity_search_with_score(query, k=k)]

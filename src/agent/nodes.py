@@ -9,11 +9,13 @@ from pydantic import BaseModel, Field
 from src.agent.state import AgentState
 from src.llm import ask, get_fast_llm, get_llm
 from src.prompts import SYSTEM_PROMPT, load_prompt
+from src.rag import search
 from src.tools import available_tools
 from src.training_sheet import plain
 from src.utils.logger import agent_logger
 
 MAX_TOOL_CALLS = 3
+MIN_SIMILARITY = 0.0  # set by the measurement in evals/
 
 # A message is small talk without asking a model when it has only these words.
 SMALL_TALK = set(
@@ -94,18 +96,32 @@ def plan_step(state: AgentState) -> dict:
 
 
 def retrieve(state: AgentState) -> dict:
-    """Find passages in the knowledge base and in the documents of this chat."""
-    from src.rag import format_scored_results, search_with_scores
-
+    """Find passages in the user's files and in the uploads of this chat."""
     question = state.reformulated_input or state.input
-    query = f"{question} {state.plan}".strip()
-    context = format_scored_results(search_with_scores(query))
+    found = search(f"{question} {state.plan}".strip())
     if state.chat_store:
-        uploaded = state.chat_store.similarity_search(question, k=3)
-        if uploaded:
-            pages = "\n\n".join(d.page_content for d in uploaded)
-            context = f"Uploaded documents:\n{pages}\n\n{context}"
-    return {"context": context, "web_search_needed": not context.strip()}
+        found = [*search(question, state.chat_store, k=3), *found]
+    found = [(doc, score) for doc, score in found if score >= MIN_SIMILARITY]
+
+    passages, sources = [], []
+    for number, (doc, score) in enumerate(found, 1):
+        title = doc.metadata["source"]
+        place = doc.metadata.get("place", "")
+        passages.append(f"[{number}] {title}{f', {place}' if place else ''}\n{doc.page_content}")
+        sources.append(
+            {
+                "kind": doc.metadata.get("kind", "upload"),
+                "title": title,
+                "place": place,
+                "text": doc.page_content,
+                "score": round(score, 2),
+            }
+        )
+    return {
+        "context": "\n\n".join(passages),
+        "sources": sources,
+        "web_search_needed": not passages,
+    }
 
 
 def grade_documents(state: AgentState) -> dict:

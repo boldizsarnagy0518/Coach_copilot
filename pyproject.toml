@@ -32,6 +32,7 @@ dependencies = [
 
 [project.scripts]
 coach = "src.app:run"
+coach-demo = "src.demo:run"
 
 [build-system]
 requires = ["hatchling"]

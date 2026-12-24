@@ -58,6 +58,15 @@ def cell_ref(row: int, col: int) -> str:
     return f"{letters}{row}"
 
 
+def cell_position(ref: str) -> tuple[int, int]:
+    """'K12' -> (12, 11)."""
+    letters, row = re.fullmatch(r"([A-Z]+)(\d+)", ref).groups()
+    col = 0
+    for letter in letters:
+        col = col * 26 + ord(letter) - 64
+    return int(row), col
+
+
 @dataclass
 class Entry:
     """One exercise on one day of one week."""

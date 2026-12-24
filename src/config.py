@@ -24,6 +24,9 @@ class Settings(BaseSettings):
     ollama_embedding_model: str = "nomic-embed-text"
     gemini_embedding_model: str = "models/text-embedding-004"
 
+    demo: bool = False
+    # Folder with your own rules/, notes/ and transcripts/
+    knowledge_directory: Path = Path("./data")
     chroma_persist_directory: Path = Path("./data/chroma_db")
     duckdb_path: Path = Path("./data/athlete_data.duckdb")
 
