@@ -58,6 +58,10 @@ dmypy.json
 
 # Data
 data/chroma_db/
+# Your own rulebook copies and training log stay local
+data/rules/*.pdf
+data/*.duckdb
+data/*.duckdb.wal
 
 # Secrets
 secrets/
