@@ -24,6 +24,7 @@ from src.tools.sheets import apply_cell_update, load_grid, open_athlete_sheet
 from src.utils.logger import app_logger
 
 MAX_CHATS = 10
+SHEET_TIMEOUT = 30  # seconds to wait for Google Sheets when the page opens
 STYLE = Path(__file__).with_name("style.css")
 STEPS = {
     "agent": "The model is working",
@@ -95,13 +96,20 @@ def theme_button() -> None:
     button("Light" if dark else "Dark", switch, icon="light_mode" if dark else "dark_mode")
 
 
-def show_model_problem(problem: str) -> None:
-    if problem:
-        ui.label(problem).classes("banner problem").props("role=alert")
+def check_model() -> None:
+    """Say what is missing, once the page is open. A missing server can take seconds to notice."""
+    place = ui.element("div")
+
+    async def check():
+        if problem := await background.io_bound(model_problem):
+            with place:
+                ui.label(problem).classes("banner problem").props("role=alert")
+
+    ui.timer(0.1, check, once=True)
 
 
 @ui.page("/", title="Coach Copilot")
-async def login_page():
+def login_page():
     page_style()
     names = sorted(athlete_pins())
 
@@ -132,7 +140,7 @@ async def login_page():
 
             pin.on("keydown.enter", log_in)
             button("Log in", log_in, main=True)
-        show_model_problem(await background.io_bound(model_problem))
+        check_model()
 
 
 def show_view(work, view: dict, sheet: bool) -> None:
@@ -185,8 +193,8 @@ class SheetPanel:
             )
 
 
-@ui.page("/chat", title="Coach Copilot")
-@ui.page("/chat/{chat_id}", title="Coach Copilot")
+@ui.page("/chat", title="Coach Copilot", response_timeout=SHEET_TIMEOUT)
+@ui.page("/chat/{chat_id}", title="Coach Copilot", response_timeout=SHEET_TIMEOUT)
 async def chat_page(chat_id: str = ""):
     athlete = app.storage.user.get("athlete_name", "")
     if athlete not in athlete_pins():
@@ -200,7 +208,6 @@ async def chat_page(chat_id: str = ""):
             state.id, state.messages = saved["id"], saved["messages"]
 
     panel = SheetPanel(athlete)
-    problem = await background.io_bound(model_problem)
     try:
         await panel.load()
     except Exception as e:
@@ -231,7 +238,7 @@ async def chat_page(chat_id: str = ""):
         with ui.element("div"):
             if settings.demo:
                 ui.label("Demo: invented athlete and numbers. Your changes are gone after a restart.").classes("banner")
-            show_model_problem(problem)
+            check_model()
 
         work = ui.element("div").classes("work")
         work.view = view
