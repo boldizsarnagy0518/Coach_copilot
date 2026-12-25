@@ -11,6 +11,7 @@ from src.evidence import is_question
 from src.llm import get_llm
 from src.prompts import SYSTEM_PROMPT
 from src.tools import ALL_TOOLS, available_tools
+from src.training_sheet import week_in
 from src.utils.logger import agent_logger
 
 MAX_TOOL_CALLS = 4
@@ -36,9 +37,12 @@ def agent(state: MessagesState) -> dict:
     response = llm.invoke(messages)
     if not response.tool_calls and not calls_this_turn(messages) and is_question(text):
         # Small models sometimes answer from memory, or write the call as text.
-        # The coach's files come first, so the app starts the search itself.
-        search = {"name": "search_knowledge", "args": {"query": text}, "id": "search"}
-        response = AIMessage("", tool_calls=[search])
+        # The user's data comes first, so the app picks a tool itself.
+        if week := week_in(text):
+            call = {"name": "read_training_sheet", "args": {"week": week}, "id": "app"}
+        else:
+            call = {"name": "search_knowledge", "args": {"query": text}, "id": "app"}
+        response = AIMessage("", tool_calls=[call])
     if response.tool_calls:
         agent_logger.info(f"Tools: {[t['name'] for t in response.tool_calls]}")
     return {"messages": [response]}

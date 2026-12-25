@@ -92,3 +92,8 @@ def test_saved_chats_are_separate_in_one_browser(monkeypatch):
     assert len(ui_app.saved_chats()) == 1
     browser["athlete_name"] = BELA
     assert ui_app.saved_chats() == []
+
+
+def test_an_unknown_exercise_name_shows_the_whole_week(two_athletes):
+    out = read_training_sheet.invoke({"exercise": "evezés", "week": "1"}, config=as_athlete(ANNA))
+    assert "No exercise is called 'evezés'" in out and "101" in out and "51" in out

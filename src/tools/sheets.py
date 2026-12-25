@@ -109,12 +109,16 @@ def read_training_sheet(
         return NO_SHEET, None
 
     title, grid = load_grid(spreadsheet, block)
-    entries = parse(grid)
+    entries, note = parse(grid), ""
     if entries:
         found = select(entries, exercise, week)
+        if not found and select(entries, "", week):
+            # The name can be in another language, so the model gets all rows of the week.
+            found = select(entries, "", week)
+            note = f"No exercise is called '{exercise}'. These are all exercises:\n"
         if not found:
-            names = ", ".join(dict.fromkeys(e.exercise for e in entries))
-            return f"No matching rows in {title}. Exercises in this sheet: {names}", None
+            weeks = ", ".join(dict.fromkeys(e.week for e in entries if e.week))
+            return f"No matching rows in {title}. Weeks in this sheet: {weeks}", None
         lines = [{"ref": e.ref, "text": e.text()} for e in found]
     else:
         # A sheet with another layout: show the rows as they are.
@@ -130,7 +134,7 @@ def read_training_sheet(
         return "No training data found.", None
 
     shown = lines[:MAX_LINES]
-    head = f"Training sheet {title}, {len(shown)} of {len(lines)} rows:"
+    head = f"{note}Training sheet {title}, {len(shown)} of {len(lines)} rows:"
     body = "\n".join(f"[{line['ref']}] {line['text']}" for line in shown)
     source = {"kind": "sheet", "sheet": title, "lines": shown}
     return f"{head}\n{body}", {"sources": [source]}

@@ -98,10 +98,17 @@ async def test_an_answer_that_was_cut_says_so(two_athletes, model):
     assert (await chat("Tell me something", athlete=ANNA)).answer.endswith("(This answer was cut.)")
 
 
-async def test_small_talk_is_not_searched(two_athletes, model):
+@pytest.mark.parametrize("text", ["Thanks, I will train tomorrow", "Hey there, how are you?", "Szia, hogy vagy?"])
+async def test_small_talk_is_not_searched(two_athletes, model, text):
     llm = model("See you!")
-    reply = await chat("Thanks, I will train tomorrow", athlete=ANNA)
+    reply = await chat(text, athlete=ANNA)
     assert reply.answer == "See you!" and not reply.tools and len(llm.calls) == 1
+
+
+async def test_a_question_about_a_week_without_a_tool_call_reads_the_sheet(two_athletes, model):
+    model("You missed nothing.", "You have planned 101 kg.")
+    reply = await chat("Did I miss a weight in week 1?", athlete=ANNA)
+    assert reply.tools == ["read_training_sheet"]
 
 
 async def test_tool_loop_stops_and_still_answers(two_athletes, model):
