@@ -8,8 +8,6 @@ from pathlib import Path
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
-    environment: Literal["development", "production"] = "development"
-
     llm_provider: Literal["ollama", "gemini"] = "ollama"
 
     ollama_base_url: str = "http://127.0.0.1:11434"  # "localhost" is 2 s slower on Windows

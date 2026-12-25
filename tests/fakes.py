@@ -33,15 +33,9 @@ class ScriptedLLM:
         self.bound.append([t.name for t in tools])
         return self
 
-    def with_structured_output(self, schema):
-        self.schema = schema
-        return self
-
     def invoke(self, messages, *_, **__):
         self.calls.append(list(messages))
         reply = self.replies.pop(0)
-        if isinstance(reply, dict):
-            return self.schema(**reply)
         return reply if isinstance(reply, AIMessage) else AIMessage(content=reply)
 
 

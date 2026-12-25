@@ -41,13 +41,22 @@ Without Ollama you can still open the demo and look at the training block. The a
 
 ![Agent graph](agent_graph.png)
 
-The model gets the question and a list of tools. It calls tools until it can answer, at most four per question. If the model answers a question without a tool, the app searches the coach's files itself. Earlier versions also rewrote, classified, planned and graded with extra model calls. In [the measurement](evals/README.md) none of these steps was worth its time, so they are gone.
+The model gets the question and a list of tools. It calls tools until it can answer, at most four per question. If the model answers a question without a tool, the app reads the sheet or searches the coach's files itself, and the model has to answer from that. Earlier versions also rewrote, classified, planned and graded with extra model calls. In [the measurement](evals/README.md) none of these steps was worth its time, so they are gone.
 
 More details are in [Architecture.md](Architecture.md).
 
 ## How well it works
 
-{RESULTS}
+32 realistic questions, half English and half Hungarian, asked to `qwen2.5:3b` on a laptop without a GPU, with the demo data:
+
+| | Right tool | Right tool and right answer |
+| --- | --- | --- |
+| First run, questions the app had never seen | 29 of 32 | **24 of 32** |
+| After fixing three faults that this run showed | {TOOL2} of 32 | {ANSWER2} of 32 |
+
+The second number is a little optimistic, because the questions were no longer new. {SPLIT}
+
+All answers are published unedited, with the failures: [first run](evals/RESULTS-first-run.md), [current code](evals/RESULTS.md). [How it was measured](evals/README.md).
 
 ## Use it with your own data
 
@@ -103,8 +112,9 @@ evals/                 # Questions and measurement
 
 ## Known limits
 
-- **The small model makes mistakes.** It can choose the wrong tool or mix up planned and actual weights. Its Hungarian is often clumsy. The lights show missing sources and unknown numbers. They cannot show that a sentence is wrong. Read the marked cells before you act on an answer.
-- **Search was measured with seven short passages.** I do not know yet how good it is with a large library. For Hungarian questions the embedding model prefers Hungarian files, even when an English file fits better.
+- **The small model makes mistakes.** It can choose the wrong tool, use the wrong passage or mix up numbers. Its Hungarian is often clumsy and sometimes makes no sense.
+- **White lights do not mean that the answer is right.** They show that data was read and that the numbers exist in it. In the first run only 1 of the 8 failed answers had a red light. Read the marked cells before you act on an answer.
+- **Search was measured with seven short passages.** I do not know yet how good it is with a large library. For a Hungarian question the embedding model prefers Hungarian files, even when an English file has the answer. Most Hungarian failures come from this.
 - **An answer takes about {SECONDS} seconds** on a laptop without a GPU, and the first one takes longer.
 - **RPE sets and meet results are saved at once,** without a confirm step. The app cannot delete them yet.
 - **Anyone with a PIN sees one athlete.** There is no separate coach account for all athletes.

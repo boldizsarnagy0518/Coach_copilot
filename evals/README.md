@@ -5,7 +5,7 @@ uv run python -m evals.run            # 32 test questions, writes RESULTS.md
 uv run python -m evals.run tuning     # 32 other questions, used while the prompt was written
 ```
 
-Both files have about half English and half Hungarian questions. The answers come from the invented demo data. The test questions were written before the last changes of the prompt and the tools, and were not used to improve them.
+Both files have about half English and half Hungarian questions. The answers come from the invented demo data. The test questions were written before the last changes of the prompt and the tools. They were not used until the first run, `RESULTS-first-run.md`. That run showed three general faults: "how are you?" started a search, a question about a week was answered without the sheet, and an exercise name in another language found no rows. After fixing them the same questions were asked again for `RESULTS.md`.
 
 A question passes when the model used an expected tool **and** the answer has the expected facts. For a sheet change, the proposed cell and value have to be right.
 
