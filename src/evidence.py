@@ -21,6 +21,10 @@ QUESTION_WORDS = set(
     hogy hogyan mi mit miert mikor hol hova melyik milyen mekkora mennyi hany lehet kell magyarazd""".split()
 )
 
+# English verbs count only at the start of a clause, because "log" and "set" are nouns too.
+WRITE_VERBS = set("log save set change write record update enter put add".split())
+WRITE_VERBS_HU = set("ird mentsd rogzitsd allitsd modositsd valtoztasd javitsd naplozd jegyezd".split())
+
 
 def is_greeting(text: str) -> bool:
     return set(re.findall(r"[a-z]+", plain(text))) <= GREETING
@@ -29,6 +33,15 @@ def is_greeting(text: str) -> bool:
 def is_question(text: str) -> bool:
     first = (re.findall(r"[a-z]+", plain(text)) or [""])[0]
     return ("?" in text or first in QUESTION_WORDS) and not is_greeting(text)
+
+
+def is_write_request(text: str) -> bool:
+    """The user wants something saved: "Log squat ...", "... Save it.", "..., írd be"."""
+    if is_question(text):
+        return False
+    clauses = [re.findall(r"[a-z]+", part) for part in re.split(r"[.,;:!]\s", plain(text))]
+    starts = {next((word for word in words if word not in ("please", "and", "now")), "") for words in clauses}
+    return bool(starts & WRITE_VERBS or set(sum(clauses, [])) & WRITE_VERBS_HU)
 
 
 def asked_lifts(question: str) -> list[tuple[str, ...]]:

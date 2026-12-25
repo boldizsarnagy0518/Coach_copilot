@@ -7,7 +7,7 @@ from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode
 from langgraph.prebuilt.tool_node import ToolInvocationError
 
-from src.evidence import is_question
+from src.evidence import is_question, is_write_request
 from src.llm import get_llm
 from src.prompts import SYSTEM_PROMPT
 from src.tools import ALL_TOOLS, available_tools
@@ -15,6 +15,7 @@ from src.training_sheet import week_in
 from src.utils.logger import agent_logger
 
 MAX_TOOL_CALLS = 4
+
 
 def calls_this_turn(messages: list) -> int:
     count = 0
@@ -43,6 +44,11 @@ def agent(state: MessagesState) -> dict:
         else:
             call = {"name": "search_knowledge", "args": {"query": text}, "id": "app"}
         response = AIMessage("", tool_calls=[call])
+    elif not response.tool_calls and not calls_this_turn(messages) and is_write_request(text) and len(messages) > 2:
+        # In a longer chat a small model can copy its last "press the button" without a proposal.
+        # Without the earlier messages there is nothing to copy.
+        again = llm.invoke([system, HumanMessage(text)])
+        response = again if again.tool_calls else response
     if response.tool_calls:
         agent_logger.info(f"Tools: {[t['name'] for t in response.tool_calls]}")
     return {"messages": [response]}

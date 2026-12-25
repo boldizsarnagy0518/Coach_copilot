@@ -2,7 +2,7 @@
 
 import pytest
 
-from src.evidence import is_question, numbers, source_line, used_rows
+from src.evidence import is_question, is_write_request, numbers, source_line, used_rows
 from src.training_sheet import week_in
 
 ROWS = [
@@ -92,3 +92,11 @@ def test_questions_with_and_without_a_question_mark():
 
 def test_numbers_around_a_multiplication_sign():
     assert numbers("3x25kg + 1 x 1.25 kg") == ["3", "25", "1", "1.25"]
+
+
+def test_requests_to_write_in_english_and_hungarian():
+    for text in ("Log squat 100 kg x 5 at RPE 8", "I did 200 kg, RPE 7. Save it.", "Please change week 4 to 125",
+                 "Mentsd el: guggolás 170 kg", "A felhúzás 200 kg lett, írd be"):
+        assert is_write_request(text), text
+    for text in ("Show my RPE log", "What is my best set?", "Mutasd az RPE naplómat", "Mit írt az edző?", "Thanks!"):
+        assert not is_write_request(text), text

@@ -7,6 +7,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 
 from src.agent.graph import build_graph
 from src.athlete import run_config
+from src.evidence import is_write_request
 
 
 HISTORY = 10  # earlier messages that the model sees
@@ -23,6 +24,7 @@ def text_of(content) -> str:
 class Reply:
     """The answer and what it is based on."""
 
+    question: str = ""
     answer: str = ""
     tools: list[str] = field(default_factory=list)
     sources: list[dict] = field(default_factory=list)
@@ -30,8 +32,12 @@ class Reply:
 
     @property
     def not_written(self) -> str:
-        """What is missing when the model tried to write, but there is no valid proposal."""
-        return "" if self.updates else next((WRITING[t] for t in self.tools if t in WRITING), "")
+        """What the user has to know when they wanted to save something, but there is no proposal."""
+        if self.updates:
+            return ""
+        if tried := [t for t in self.tools if t in WRITING]:
+            return WRITING[tried[0]]
+        return "Nothing is written. The model proposed no change." if is_write_request(self.question) else ""
 
 
 # Tools that propose something to write. Nothing is written before the user confirms.
@@ -89,7 +95,7 @@ async def chat(
 
     kinds = {"human": HumanMessage, "ai": AIMessage}
     earlier = [kinds[role](text) for role, text in (chat_history or [])[-HISTORY:]]
-    reply = Reply()
+    reply = Reply(question=user_input)
     async for event in build_graph().astream(
         {"messages": [*earlier, HumanMessage(user_input)]},
         config=run_config(athlete, uploads, user_input),

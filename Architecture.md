@@ -7,8 +7,9 @@
 3. The **agent** step sends the question and the tool list to the model. The model asks for a tool or writes the answer.
 4. The **tools** step runs the tool. The tool reads the athlete from the run configuration (`athlete.py`). The athlete is not a tool argument, so the model can neither see nor change it. Without an athlete the tool refuses.
 5. If the model answers a question without any tool, the app replaces this answer: it calls `read_training_sheet` if the question names a week, and `search_knowledge` if not. Then the model answers from the result.
-6. Steps 3 and 4 repeat, at most four tool calls per question. After that the model has to answer.
-7. The page shows the answer, the rows or passages that the tools returned, and one neutral line from `evidence.py`. The line says what the code compared. It never says that the answer is right.
+6. If the user wants to save something in a longer chat and the model calls no tool, the app asks once more without the earlier messages. A small model can copy its last answer instead of making a proposal.
+7. Steps 3 and 4 repeat, at most four tool calls per question. After that the model has to answer.
+8. The page shows the answer, the rows or passages that the tools returned, and one neutral line from `evidence.py`. The line says what the code compared. It never says that the answer is right.
 
 The conversation, including tool requests and tool results, stays in the graph state during a question. Between questions the app keeps only the text of the last ten messages.
 

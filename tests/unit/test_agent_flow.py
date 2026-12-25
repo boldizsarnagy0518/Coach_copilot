@@ -95,6 +95,31 @@ async def test_a_set_without_an_rpe_is_not_a_proposal(two_athletes, model):
     assert not reply.updates and "Nothing is saved" in reply.not_written
 
 
+COPIED = "Your set has been saved. Press the button below."  # the model repeats its last answer
+EARLIER = [("human", "Log bench 60 kg x 5 at RPE 7"), ("ai", COPIED)]
+
+
+async def test_a_copied_answer_does_not_replace_the_card(two_athletes, model):
+    squat = {"exercise": "squat", "weight": 100, "reps": 5, "rpe": 8}
+    llm = model(COPIED, tool_call("log_rpe", squat), "Please confirm.")
+    reply = await chat("Log squat 100 kg x 5 at RPE 8", athlete=ANNA, chat_history=EARLIER)
+    assert reply.updates[0]["exercise"] == "squat" and reply.answer == "Please confirm."
+    assert [m.content for m in llm.calls[1][1:]] == ["Log squat 100 kg x 5 at RPE 8"]
+
+
+async def test_a_request_without_a_card_says_that_nothing_is_written(two_athletes, model):
+    model(COPIED, COPIED)
+    reply = await chat("Log squat 100 kg x 5 at RPE 8", athlete=ANNA, chat_history=EARLIER)
+    assert not reply.updates and "Nothing is written" in reply.not_written
+
+    model(tool_call("read_training_sheet", {"week": "1"}), "It is 105 kg now.")
+    reply = await chat("Az 1. heti guggolás 105 kg lett, írd be", athlete=ANNA)
+    assert "Nothing is written" in reply.not_written
+
+    model(tool_call("read_training_sheet"), "Here it is.")
+    assert not (await chat("Show my training sheet", athlete=ANNA)).not_written
+
+
 async def test_model_cannot_reach_another_athlete(two_athletes, model):
     model(tool_call("read_training_sheet", {"athlete": "Bela Training", "block": "Bela Training"}), "ok")
     reply = await chat("Show Bela's sheet", athlete=ANNA)

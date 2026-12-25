@@ -119,7 +119,7 @@ evals/                 # Questions and measurement
 - **The line under an answer is not a verdict.** It says that data was read and that the numbers exist in it. In the last run all five wrong answers used real data, and none of them had an unknown number. Read the marked cells before you act on an answer.
 - **Search was measured with seven short passages.** I do not know yet how good it is with a large library. For a Hungarian question the embedding model prefers Hungarian files, even when an English file has the answer. A multilingual embedding model would probably help. I have not tried one.
 - **An answer takes about 17 seconds** (median of the last run, Intel i5-1335U laptop, no GPU, 16 GB memory), and up to a minute with many rows.
-- **No card means that nothing was written.** The model sometimes says that a value is changed although it proposed nothing.
+- **The model sometimes says that something is saved although it proposed nothing.** Then there is no confirm card, and the app adds "Nothing is written".
 - **Saved RPE entries and meet results cannot be changed or deleted** in the app.
 - **Anyone with a PIN sees one athlete.** There is no separate coach account for all athletes.
 - **Not tested in this version:** real Google Sheets, Gemini, the YouTube channel tools, LangFuse and the Docker files. The tests and the demo use invented data only.
