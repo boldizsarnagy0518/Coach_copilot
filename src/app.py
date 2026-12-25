@@ -428,7 +428,7 @@ class Conversation:
             self.state.uploads = create_chat_vectorstore(self.state.id)
         try:
             count = await add_upload(event.file, self.state.uploads)
-            ui.notify(f"{event.file.name} added to this chat ({count} passages).")
+            ui.notify(f"{event.file.name} added to this chat ({count} passage{'s' if count != 1 else ''}).")
         except Exception as e:
             app_logger.warning(f"Upload failed: {type(e).__name__}: {e}")
             ui.notify(f"{event.file.name} could not be read.", color="negative")
