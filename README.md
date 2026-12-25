@@ -70,7 +70,7 @@ To use Gemini instead of Ollama, set `LLM_PROVIDER=gemini`, `EMBEDDING_PROVIDER=
 | `data/notes/`       | `.md`                  | title               |
 | `data/rules/`       | `.pdf`                 | title and page      |
 
-Restart the app after a change. Git ignores your transcripts and rulebooks. The rulebooks belong to their publishers, so download them from the official pages: [IPF](https://www.powerlifting.sport/rules/codes/info/technical-rules), [USA Powerlifting](https://www.usapowerlifting.com/rulebook/), [Special Olympics (PDF)](https://media.specialolympics.org/resources/sports-essentials/sport-rules/Sports-Essentials-Powerlifting-Rules-2024.pdf).
+Restart the app after a change. Git ignores the files in these folders. The rulebooks belong to their publishers, so download them from the official pages: [IPF](https://www.powerlifting.sport/rules/codes/info/technical-rules), [USA Powerlifting](https://www.usapowerlifting.com/rulebook/), [Special Olympics (PDF)](https://media.specialolympics.org/resources/sports-essentials/sport-rules/Sports-Essentials-Powerlifting-Rules-2024.pdf).
 
 ## Safety
 

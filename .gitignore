@@ -58,8 +58,10 @@ dmypy.json
 
 # Data
 data/chroma_db/
-# Your own rulebook copies and training log stay local
+# Your own rulebooks, notes, transcripts and training log stay local
 data/rules/*.pdf
+data/notes/*
+!data/notes/README.md
 data/transcripts/*
 !data/transcripts/README.md
 .demo/

@@ -6,13 +6,11 @@ WORKDIR /app
 
 COPY pyproject.toml uv.lock ./
 
-RUN uv sync --frozen
+RUN uv sync --frozen --no-dev --no-install-project
 
 COPY src/ src/
-
-COPY data/rules/ data/rules/
-COPY data/notes/ data/notes/
+RUN uv sync --frozen --no-dev
 
 EXPOSE 8080
 
-CMD ["uv", "run", "coach"]
+CMD ["uv", "run", "--no-dev", "coach"]
