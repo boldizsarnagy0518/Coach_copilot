@@ -1,6 +1,7 @@
 """Search in the user's own rulebooks, notes, video transcripts and uploads."""
 
 import hashlib
+import os
 import re
 import uuid
 from pathlib import Path
@@ -15,6 +16,9 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 from src.config import settings
 from src.transcripts import load_transcript
 from src.utils.logger import app_logger
+
+# ChromaDB sends usage data to its makers by default. Nothing is sent from this app.
+os.environ["ANONYMIZED_TELEMETRY"] = "False"
 
 _splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=100)
 

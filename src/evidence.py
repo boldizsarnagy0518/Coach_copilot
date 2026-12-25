@@ -74,11 +74,15 @@ def lights(question: str, answer: str, sources: list[dict], evidence: list[str])
 
     week, lifts = week_in(question), asked_lifts(question)
     read = [line for s in sources if s["kind"] == "sheet" for line in s["lines"]]
-    if not read or not (week or lifts):
-        rows = Light("Rows", None, "No week or lift to compare with sheet rows.")
+    if not read:
+        rows = Light("Rows", None, "No sheet rows were read.")
+    elif not (week or lifts):
+        rows = Light("Rows", None, "The question names no week or lift to compare with.")
     else:
         good = sum(fits(line, week, lifts) for line in read)
-        text = f"{good} of the {len(read)} rows that were read fit the question."
+        text = f"{good} of {len(read)} sheet rows fit the week and lift in the question."
+        if len(read) == good:
+            text = "The sheet rows fit the week and lift in the question."
         rows = Light("Rows", good > 0, text)
 
     known = set(numbers("\n".join([question, *evidence])))

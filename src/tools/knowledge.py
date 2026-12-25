@@ -37,9 +37,11 @@ def search_knowledge(query: str, config: RunnableConfig = None) -> tuple[str, di
                 "score": round(score, 2),
             }
         )
+    # Repeated after the passages: a small model otherwise loses the question and its language.
+    question = config["configurable"].get("question") or query
     task = (
-        "Answer the question in at most three short sentences, in its language. Use only the "
-        "passages that fit the question. If none fits, say that the files have no answer."
+        f"Question: {question}\nAnswer in the language of this question, in at most three short "
+        "sentences. Use only the passage that fits it. If none fits, say that the files have no answer."
     )
     return "\n\n".join([*passages, task]), {"sources": lines}
 

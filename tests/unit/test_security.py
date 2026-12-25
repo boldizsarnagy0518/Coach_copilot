@@ -103,3 +103,10 @@ def test_example_settings_are_valid_and_hold_no_secret():
     example = Settings(_env_file=ROOT / ".env.example")
     assert example.host == "127.0.0.1"
     assert not re.search(r"^LANGFUSE", text, re.M), "tracing must be off by default"
+
+
+def test_the_vector_store_sends_no_usage_data():
+    from src.rag import create_chat_vectorstore
+
+    store = create_chat_vectorstore("telemetry-test")
+    assert store._client.get_settings().anonymized_telemetry is False
