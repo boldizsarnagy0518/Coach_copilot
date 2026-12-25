@@ -26,6 +26,7 @@ def knowledge(monkeypatch, tmp_path):
     monkeypatch.setattr(settings, "chroma_persist_directory", tmp_path / "chroma")
     monkeypatch.setattr(settings, "knowledge_directory", tmp_path / "data")
     monkeypatch.setattr(rag, "get_embeddings", WordEmbeddings)
+    monkeypatch.setattr(rag, "_indexed", False)
     notes = tmp_path / "data" / "notes"
     notes.mkdir(parents=True)
     (notes / "cues.md").write_text("Brace before the descent.", encoding="utf-8")
@@ -40,6 +41,11 @@ def test_files_are_indexed_once(knowledge):
     assert rag.index_base_knowledge() == 1
     assert rag.index_base_knowledge() == 0
     assert count() == 1
+
+
+def test_files_are_indexed_later_when_the_model_was_missing_at_the_start(knowledge):
+    found = rag.search("brace descent")
+    assert [d.page_content for d, _ in found] == ["Brace before the descent."]
 
 
 def test_changed_and_deleted_files_are_followed(knowledge):

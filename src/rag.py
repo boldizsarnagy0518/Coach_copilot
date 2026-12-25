@@ -20,6 +20,8 @@ from src.utils.logger import app_logger
 # ChromaDB sends usage data to its makers by default. Nothing is sent from this app.
 os.environ["ANONYMIZED_TELEMETRY"] = "False"
 
+_indexed = False
+
 _splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=100)
 
 
@@ -97,6 +99,7 @@ def knowledge_files() -> dict[str, Path]:
 
 def index_base_knowledge() -> int:
     """Index new and changed files, and forget deleted ones. Returns the new passages."""
+    global _indexed
     store = get_base_vectorstore()
     files = knowledge_files()
     stored = {m["file"] for m in store.get(include=["metadatas"])["metadatas"]}
@@ -115,10 +118,14 @@ def index_base_knowledge() -> int:
             app_logger.info(f"Indexed {path.name}: {len(docs)} passages")
         else:
             app_logger.warning(f"No text found in {path.name}")
+    _indexed = True
     return added
 
 
 def search(query: str, store: Chroma | None = None, k: int = 3) -> list[tuple[Document, float]]:
     """Best passages with their similarity (1 = same meaning)."""
-    store = store or get_base_vectorstore()
+    if store is None:
+        if not _indexed:  # Ollama was not running when the app started
+            index_base_knowledge()
+        store = get_base_vectorstore()
     return [(doc, 1 - distance) for doc, distance in store.similarity_search_with_score(query, k=k)]
