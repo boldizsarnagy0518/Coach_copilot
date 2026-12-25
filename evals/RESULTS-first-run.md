@@ -10,7 +10,7 @@ Model `qwen2.5:3b`, 2026-12-25, Windows 11, no GPU. Written by `evals/run.py`, a
 
 A red light was on for 1 of the 8 failed answers and for 1 of the 24 good ones.
 
-Lights: source, rows, numbers. W is white, R is red, - means nothing to check.
+Lights: source, rows, numbers. W is white, R is red, - means nothing to check. The current app shows a neutral line instead, because white lights did not mean that an answer was right.
 
 | Result | Question | Tools | Answer | Lights | Seconds |
 | --- | --- | --- | --- | --- | --- |

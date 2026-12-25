@@ -2,6 +2,8 @@
 
 An assistant for powerlifting coaches. It answers questions about an athlete's training block and shows the sheet rows behind every answer. It runs with a local language model, so the training data can stay on your computer.
 
+**The small local model is weak in Hungarian.** It understands many Hungarian questions, but its answers are often clumsy and sometimes wrong. English works better ([measured](#how-well-it-works)).
+
 ![The training block on the left, the questions on the right. The cell behind the answer is marked, and a proposed change waits for a confirmation.](docs/demo.jpg)
 
 ## Try it in five minutes
@@ -28,13 +30,10 @@ Without Ollama you can still open the demo and look at the training block. The a
 
 - **Reads the training sheet** in the coach's layout: weeks side by side, days below each other, Hungarian or English headers.
 - **Marks the cells** that an answer is based on. Click a row under the answer to find it in the block.
-- **Checks every answer with three lights**, like the referees at a meet. This is plain code, not a second model:
-  - _Source:_ did the answer use your data at all?
-  - _Rows:_ did the model read rows for the week and lift in the question?
-  - _Numbers:_ is every number of the answer also in the source?
-- **Changes a cell only after you confirm it.** You see the old and the new value first.
+- **Says under every answer what the code compared**, for example "Sources: 4 cells · numbers found in the sheet · not checked: the answer and the advice itself". This line is plain code, not a second model. It does not say that the answer is right.
+- **Writes only after you confirm.** The same card shows a sheet change (old and new value), an RPE entry or a meet result before it is saved.
 - **Keeps athletes apart.** The server gives the logged-in athlete to every tool. The model cannot see or choose the athlete.
-- **Logs RPE and meet results** in a local DuckDB file, and calculates estimated maxes, IPF GL points and plates.
+- **Keeps an RPE log and meet results** in a local DuckDB file, and calculates estimated maxes, IPF GL points and plates.
 - **Searches your own video transcripts, notes and rulebooks**, and shows the passage and the time in the video.
 
 ![An answer about filming the squat, with the passage and the time in the video](docs/demo-video.jpg)
@@ -56,11 +55,11 @@ More details are in [Architecture.md](Architecture.md).
 | | Right tool | Right tool and right answer |
 | --- | --- | --- |
 | First run, questions the app had never seen | 29 of 32 | **24 of 32** |
-| After fixing three faults that this run showed | 31 of 32 | 26 of 32 |
+| Current code | 30 of 32 | 27 of 32 |
 
-The second number is a little optimistic, because the questions were no longer new. In this run English had 14 of 16 right and Hungarian 12 of 16. All three Hungarian technique questions failed. "Right" means that the expected facts are in the answer. The wording can still be bad.
+The second row is a little optimistic. Faults from earlier runs were fixed, the questions were no longer new, and an RPE entry now counts as right when the proposed set is right. In this run English had 15 of 16 right and Hungarian 12 of 16. All three Hungarian technique questions failed. "Right" means that the expected facts are in the answer. The wording can still be bad.
 
-All answers are published unedited, with the failures: [first run](evals/RESULTS-first-run.md), [second run](evals/RESULTS.md). [How it was measured](evals/README.md).
+All answers are published unedited, with the failures: [first run](evals/RESULTS-first-run.md), [current code](evals/RESULTS.md). [How it was measured](evals/README.md).
 
 ## Use it with your own data
 
@@ -104,7 +103,7 @@ The tests need no model, no Google account and no network. A GitHub Actions work
 src/
 ├── app.py             # Interface (NiceGUI)
 ├── sheet_view.py      # Draws the training block
-├── evidence.py        # The three lights
+├── evidence.py        # The line under an answer
 ├── training_sheet.py  # Reads the coach's sheet layout
 ├── demo.py            # Two invented athletes
 ├── athlete.py, auth.py  # Who is logged in
@@ -117,10 +116,11 @@ evals/                 # Questions and measurement
 ## Known limits
 
 - **The small model makes mistakes.** It can choose the wrong tool, use the wrong passage or mix up numbers. Its Hungarian is often clumsy and sometimes makes no sense.
-- **White lights do not mean that the answer is right.** They show that data was read and that the numbers exist in it. Only 1 of the 14 failed answers in the two runs had a red light. Read the marked cells before you act on an answer.
+- **The line under an answer is not a verdict.** It says that data was read and that the numbers exist in it. In the last run all five wrong answers used real data, and none of them had an unknown number. Read the marked cells before you act on an answer.
 - **Search was measured with seven short passages.** I do not know yet how good it is with a large library. For a Hungarian question the embedding model prefers Hungarian files, even when an English file has the answer. A multilingual embedding model would probably help. I have not tried one.
-- **An answer takes about 15 seconds** (median of the first run, Intel i5-1335U laptop, no GPU, 16 GB memory), and up to 40 seconds with long passages. It takes longer when the computer is busy.
-- **RPE sets and meet results are saved at once,** without a confirm step. The app cannot delete them yet.
+- **An answer takes about 17 seconds** (median of the last run, Intel i5-1335U laptop, no GPU, 16 GB memory), and up to a minute with many rows.
+- **No card means that nothing was written.** The model sometimes says that a value is changed although it proposed nothing.
+- **Saved RPE entries and meet results cannot be changed or deleted** in the app.
 - **Anyone with a PIN sees one athlete.** There is no separate coach account for all athletes.
 - **Not tested in this version:** real Google Sheets, Gemini, the YouTube channel tools, LangFuse and the Docker files. The tests and the demo use invented data only.
 - The app reads the coach's layout: a row with "Week 1", "Week 2" and so on, and under it a header row for each day. Other layouts can be shown, but the model may read them wrongly.

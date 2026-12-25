@@ -5,9 +5,11 @@ uv run python -m evals.run            # 32 test questions, writes RESULTS.md
 uv run python -m evals.run tuning     # 32 other questions, used while the prompt was written
 ```
 
-Both files have about half English and half Hungarian questions. The answers come from the invented demo data. The test questions were written before the last changes of the prompt and the tools. They were not used until the first run, `RESULTS-first-run.md`. That run showed three general faults: "how are you?" started a search, a question about a week was answered without the sheet, and an exercise name in another language found no rows. After fixing them the same questions were asked again for `RESULTS.md`.
+Both files have about half English and half Hungarian questions. The answers come from the invented demo data. The test questions were written before the last changes of the prompt and the tools. They were not used until the first run, `RESULTS-first-run.md`. That run showed three general faults: "how are you?" started a search, a question about a week was answered without the sheet, and an exercise name in another language found no rows. After fixing them the same questions were asked again: 26 of 32 right. `RESULTS.md` is the third run, with the current code.
 
-A question passes when the model used an expected tool **and** the answer has the expected facts. For a sheet change, the proposed cell and value have to be right.
+A question passes when the model used an expected tool **and** the answer has the expected facts. For a sheet change, the proposed cell and value have to be right. Since the third run, an RPE entry is judged in the same way by the proposed set. Before, the answer had to repeat the weight.
+
+The first two runs used an app that showed three lights under each answer, like the judges at a meet. Only 1 of the 14 wrong answers had a red light, so white lights suggested more than the code could know. A neutral line replaced them.
 
 ## Which steps help?
 

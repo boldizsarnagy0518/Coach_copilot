@@ -8,13 +8,21 @@
 4. The **tools** step runs the tool. The tool reads the athlete from the run configuration (`athlete.py`). The athlete is not a tool argument, so the model can neither see nor change it. Without an athlete the tool refuses.
 5. If the model answers a question without any tool, the app replaces this answer: it calls `read_training_sheet` if the question names a week, and `search_knowledge` if not. Then the model answers from the result.
 6. Steps 3 and 4 repeat, at most four tool calls per question. After that the model has to answer.
-7. The page shows the answer, the rows or passages that the tools returned, and three lights from `evidence.py`.
+7. The page shows the answer, the rows or passages that the tools returned, and one neutral line from `evidence.py`. The line says what the code compared. It never says that the answer is right.
 
 The conversation, including tool requests and tool results, stays in the graph state during a question. Between questions the app keeps only the text of the last ten messages.
 
-## Changing the sheet
+## Writing
 
-`update_training_cell` never writes. It finds the cell from exercise, week and field, and returns a proposal with the old and the new value. Only the confirm button calls `apply_cell_update`. That function reads the cell again and refuses if the value changed in the meantime. Formulas are refused.
+No tool writes. `update_training_cell`, `log_rpe` and `record_meet_result` only return a proposal, and the page shows it on the same confirm card. Only the button on this card calls a writer (`WRITERS` in `app.py`):
+
+| Proposal     | Writer                                |
+| ------------ | ------------------------------------- |
+| sheet change | `apply_cell_update` (`sheets.py`)     |
+| RPE entry    | `save_set` (`rpe_logger.py`)          |
+| meet result  | `save_meet_result` (`meet_tracker.py`) |
+
+For a sheet change the app finds the cell from exercise, week and field, and shows the old and the new value. Before it writes, it reads the cell again and refuses if the value changed in the meantime. Formulas are refused.
 
 ## Data
 
