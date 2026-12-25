@@ -37,7 +37,11 @@ def search_knowledge(query: str, config: RunnableConfig = None) -> tuple[str, di
                 "score": round(score, 2),
             }
         )
-    return "\n\n".join(passages), {"sources": lines}
+    task = (
+        "Answer the question in at most three short sentences, in its language. Use only the "
+        "passages that fit the question. If none fits, say that the files have no answer."
+    )
+    return "\n\n".join([*passages, task]), {"sources": lines}
 
 
 ALL_TOOLS = [search_knowledge]

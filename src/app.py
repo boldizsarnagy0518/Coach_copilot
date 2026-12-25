@@ -109,7 +109,7 @@ async def login_page():
         app.storage.user["athlete_name"] = name
         ui.navigate.to("/chat")
 
-    with ui.element("main").classes("login"):
+    with ui.element("div").classes("login"):
         ui.html("<h1>Coach Copilot</h1>", sanitize=False)
         ui.label("Ask about a training block and see the sheet rows behind every answer.")
         if settings.demo:
