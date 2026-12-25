@@ -8,7 +8,6 @@ from pathlib import Path
 # real credentials, real PINs or a real database.
 _TMP = Path(tempfile.mkdtemp(prefix="coach-tests-"))
 os.environ.update(
-    ENVIRONMENT="development",
     LLM_PROVIDER="ollama",
     EMBEDDING_PROVIDER="ollama",
     GEMINI_API_KEY="",

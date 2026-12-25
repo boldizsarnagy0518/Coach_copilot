@@ -64,6 +64,17 @@ def open_athlete_sheet(athlete: str):
     return matches[0] if len(matches) == 1 else None
 
 
+def why_no_sheet(athlete: str) -> str:
+    """What the user has to do when no spreadsheet opens."""
+    path = settings.google_sheets_credentials_path
+    if not path.exists():
+        return f"No training sheet: the Google key is missing. Save it as {path.as_posix()} and reload this page."
+    return (
+        f"No training sheet found. Exactly one spreadsheet with the title '{athlete}' "
+        "has to be shared with the Google service account."
+    )
+
+
 def get_newest_sheet(spreadsheet) -> str:
     """Get the newest worksheet by CnBn naming convention (highest C and B numbers)."""
     if not spreadsheet:

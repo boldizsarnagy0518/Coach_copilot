@@ -37,6 +37,7 @@ h2 { font-size: 1.05rem; font-weight: 650; }
 .work { display: grid; grid-template-columns: minmax(0, 1fr) clamp(330px, 34vw, 460px); min-height: 0; width: 100%; }
 .sheet { overflow: auto; padding: 0 20px 24px; min-width: 0; }
 .sheet > * { width: 100%; }
+.sheet p { margin: 16px 0; }
 .talk { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--line); background: var(--panel); }
 .talk-head { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--line); }
 .talk-head > :first-child { flex: 1; }

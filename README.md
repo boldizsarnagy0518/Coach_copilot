@@ -58,9 +58,9 @@ More details are in [Architecture.md](Architecture.md).
 | First run, questions the app had never seen | 29 of 32 | **24 of 32** |
 | After fixing three faults that this run showed | 31 of 32 | 26 of 32 |
 
-The second number is a little optimistic, because the questions were no longer new. In this run English had 14 of 16 right and Hungarian 12 of 16. All three Hungarian technique questions failed.
+The second number is a little optimistic, because the questions were no longer new. In this run English had 14 of 16 right and Hungarian 12 of 16. All three Hungarian technique questions failed. "Right" means that the expected facts are in the answer. The wording can still be bad.
 
-All answers are published unedited, with the failures: [first run](evals/RESULTS-first-run.md), [current code](evals/RESULTS.md). [How it was measured](evals/README.md).
+All answers are published unedited, with the failures: [first run](evals/RESULTS-first-run.md), [second run](evals/RESULTS.md). [How it was measured](evals/README.md).
 
 ## Use it with your own data
 
@@ -119,7 +119,7 @@ evals/                 # Questions and measurement
 - **The small model makes mistakes.** It can choose the wrong tool, use the wrong passage or mix up numbers. Its Hungarian is often clumsy and sometimes makes no sense.
 - **White lights do not mean that the answer is right.** They show that data was read and that the numbers exist in it. Only 1 of the 14 failed answers in the two runs had a red light. Read the marked cells before you act on an answer.
 - **Search was measured with seven short passages.** I do not know yet how good it is with a large library. For a Hungarian question the embedding model prefers Hungarian files, even when an English file has the answer. A multilingual embedding model would probably help. I have not tried one.
-- **An answer takes about 15 seconds** (median, Intel i5-1335U laptop, no GPU, 16 GB memory), and up to 40 seconds with long passages.
+- **An answer takes about 15 seconds** (median of the first run, Intel i5-1335U laptop, no GPU, 16 GB memory), and up to 40 seconds with long passages. It takes longer when the computer is busy.
 - **RPE sets and meet results are saved at once,** without a confirm step. The app cannot delete them yet.
 - **Anyone with a PIN sees one athlete.** There is no separate coach account for all athletes.
 - **Not tested in this version:** real Google Sheets, Gemini, the YouTube channel tools, LangFuse and the Docker files. The tests and the demo use invented data only.

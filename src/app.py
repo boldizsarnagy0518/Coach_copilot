@@ -20,7 +20,7 @@ from src.evidence import lights, used_rows
 from src.llm import model_problem
 from src.rag import create_chat_vectorstore, index_base_knowledge, load_pdf, load_text
 from src.sheet_view import block_html
-from src.tools.sheets import apply_cell_update, load_grid, open_athlete_sheet
+from src.tools.sheets import apply_cell_update, load_grid, open_athlete_sheet, why_no_sheet
 from src.utils.logger import app_logger
 
 MAX_CHATS = 10
@@ -173,10 +173,7 @@ class SheetPanel:
         if self.html is None:
             self.html = ui.html("", sanitize=False)
         if not self.titles:
-            self.html.content = (
-                "<p>No training sheet found. The spreadsheet must have exactly this title: "
-                f"<b>{escape(self.athlete)}</b></p>"
-            )
+            self.html.content = f"<p>{escape(why_no_sheet(self.athlete))}</p>"
         else:
             self.html.content = block_html(self.title, self.grid, self.used)
 
