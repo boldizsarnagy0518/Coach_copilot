@@ -20,7 +20,7 @@ from pathlib import Path
 from src import demo
 from src.agent.runner import chat
 from src.config import settings
-from src.evidence import lights
+from src.evidence import source_line
 from src.rag import index_base_knowledge
 from src.training_sheet import plain
 
@@ -37,8 +37,11 @@ def judge(x: dict, reply) -> tuple[bool, bool]:
     if x["route"] == "small_talk":
         return not reply.tools, bool(reply.answer.strip())
     if "update" in x:
-        found = [[u["cell"], u["new"].replace(",", ".")] for u in reply.updates]
+        found = [[u["cell"], u["new"].replace(",", ".")] for u in reply.updates if u["kind"] == "sheet"]
         return "update_training_cell" in reply.tools, x["update"] in found
+    if "entry" in x:
+        found = [[u["exercise"], u["weight"], u["reps"], u["rpe"]] for u in reply.updates if u["kind"] == "rpe"]
+        return "log_rpe" in reply.tools, found == [x["entry"]]
     facts = all(has(reply.answer, fact) for fact in x.get("must", []))
     if x["route"] == "question":
         titles = [s.get("title", "") for s in reply.sources]
@@ -58,18 +61,15 @@ async def main(only: str) -> None:
     lines = file.read_text(encoding="utf-8").splitlines()
     questions = [x for x in map(json.loads, lines) if only.lower() in f"{x['q']} {x['route']}".lower()]
     rows, counts = [], {"en": [0, 0, 0], "hu": [0, 0, 0]}
-    red_wrong = red_right = right = 0
+    right = 0
     for x in questions:
         started = time.monotonic()
         reply = await chat(x["q"], athlete=athlete)
         seconds = time.monotonic() - started
         tool_ok, answer_ok = judge(x, reply)
-        lamps = lights(x["q"], reply.answer, reply.sources, reply.evidence)
-        colours = "".join({True: "W", False: "R", None: "-"}[lamp.passed] for lamp in lamps)
+        line = source_line(x["q"], reply.answer, reply.sources, bool(reply.updates)).rpartition(" · ")[0]
         passed = tool_ok and answer_ok
         right += passed
-        red_right += passed and "R" in colours
-        red_wrong += not passed and "R" in colours
         count = counts[x["lang"]]
         count[0] += 1
         count[1] += tool_ok
@@ -77,7 +77,7 @@ async def main(only: str) -> None:
         answer = " ".join(reply.answer.split()).replace("|", "/")
         rows.append(
             f"| {'pass' if passed else '**fail**'} | {x['q']} | {', '.join(reply.tools) or 'none'} "
-            f"| {answer[:220]}{'…' if len(answer) > 220 else ''} | {colours} | {seconds:.0f} |"
+            f"| {answer[:220]}{'…' if len(answer) > 220 else ''} | {line} | {seconds:.0f} |"
         )
         print(rows[-1], flush=True)
 
@@ -98,11 +98,10 @@ async def main(only: str) -> None:
             "",
             *summary,
             "",
-            f"A red light was on for {red_wrong} of the {total - right} failed answers and for {red_right} of the {right} good ones.",
+            "\"Line\" is the neutral line that the app shows under the answer, without its end "
+            "\"not checked: the answer and the advice itself\".",
             "",
-            "Lights: source, rows, numbers. W is white, R is red, - means nothing to check.",
-            "",
-            "| Result | Question | Tools | Answer | Lights | Seconds |",
+            "| Result | Question | Tools | Answer | Line | Seconds |",
             "| --- | --- | --- | --- | --- | --- |",
             *rows,
             "",

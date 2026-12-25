@@ -15,8 +15,8 @@
 {"q": "Change the planned week 4 front squat to 125 kg", "lang": "en", "route": "command", "tools": ["update_training_cell"], "update": ["AF15", "125"]}
 {"q": "How hard were my squats this week?", "lang": "en", "route": "command", "tools": ["get_rpe_history"], "must": ["9"]}
 {"q": "Mutasd az RPE naplómat", "lang": "hu", "route": "command", "tools": ["get_rpe_history"], "must": ["8.5"]}
-{"q": "I just did deadlift 200 kg for 3 reps, RPE 7. Save it.", "lang": "en", "route": "command", "tools": ["log_rpe"], "must": ["200"]}
-{"q": "Mentsd el: guggolás 170 kg x 3, RPE 7", "lang": "hu", "route": "command", "tools": ["log_rpe"], "must": ["170"]}
+{"q": "I just did deadlift 200 kg for 3 reps, RPE 7. Save it.", "lang": "en", "route": "command", "tools": ["log_rpe"], "entry": ["deadlift", 200, 3, 7]}
+{"q": "Mentsd el: guggolás 170 kg x 3, RPE 7", "lang": "hu", "route": "command", "tools": ["log_rpe"], "entry": ["squat", 170, 3, 7]}
 {"q": "What is my best total?", "lang": "en", "route": "command", "tools": ["get_meet_results"], "must": ["607.5"]}
 {"q": "Hányadik lettem a legutóbbi versenyen?", "lang": "hu", "route": "command", "tools": ["get_meet_results"], "must": ["1|első"]}
 {"q": "Which meet did I do last?", "lang": "en", "route": "command", "tools": ["get_meet_results"], "must": ["River Classic"]}

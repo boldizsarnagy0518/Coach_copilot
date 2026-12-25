@@ -4,7 +4,7 @@ import re
 import tempfile
 import time
 import uuid
-from dataclasses import asdict, dataclass, field
+from dataclasses import dataclass, field
 from datetime import datetime
 from html import escape
 from pathlib import Path
@@ -16,10 +16,12 @@ from nicegui import ui
 from src.agent.runner import Reply, chat
 from src.auth import LoginGuard, athlete_pins, storage_secret
 from src.config import settings
-from src.evidence import lights, used_rows
+from src.evidence import source_line, used_rows
 from src.llm import model_problem
 from src.rag import create_chat_vectorstore, index_base_knowledge, load_pdf, load_text
 from src.sheet_view import block_html
+from src.tools.meet_tracker import meet_text, save_meet_result
+from src.tools.rpe_logger import save_set, set_text
 from src.tools.sheets import apply_cell_update, load_grid, open_athlete_sheet, why_no_sheet
 from src.utils.logger import app_logger
 
@@ -30,6 +32,8 @@ STEPS = {
     "agent": "The model is working",
     "tools": "Reading the data",
 }
+# What the confirm button calls. Nothing else in the app writes athlete data.
+WRITERS = {"sheet": apply_cell_update, "rpe": save_set, "meet": save_meet_result}
 guard = LoginGuard()
 
 
@@ -250,6 +254,16 @@ async def chat_page(chat_id: str = ""):
         await talk.mark_last()
 
 
+def card_text(update: dict) -> tuple[str, str, str, str]:
+    """Title, description, change and button of the confirm card."""
+    if update["kind"] == "rpe":
+        return "Add this set to the RPE log?", update["notes"], set_text(update), "Write to the log"
+    if update["kind"] == "meet":
+        return "Add this meet result?", *meet_text(update), "Write to the log"
+    change = f"{update['old'] or 'empty'} → {update['new']}"
+    return f"Change {update['sheet']} {update['cell']}?", update["label"], change, "Write to the sheet"
+
+
 class Conversation:
     """Questions, answers, and what each answer is based on."""
 
@@ -345,31 +359,23 @@ class Conversation:
 
     @staticmethod
     def message(question: str, reply: Reply) -> dict:
-        checked = lights(question, reply.answer, reply.sources, reply.evidence)
         return {
             "role": "ai",
             "content": reply.answer,
             "rows": used_rows(question, reply.sources),
             "other": [s for s in reply.sources if s["kind"] != "sheet"],
-            "lights": [asdict(light) for light in checked],
-            "not_written": reply.not_written,
+            "checked": source_line(question, reply.answer, reply.sources, bool(reply.updates)),
+            "hint": reply.not_written,
         }
 
     def draw_answer(self, question: str, message: dict, updates: list[dict] = (), seconds: float = 0) -> None:
         ui.markdown(safe_markdown(message["content"])).classes("answer")
         for update in updates:
             self.draw_change(update)
-        if message.get("not_written"):
-            ui.label("Nothing is written. Name the exercise, the week and the new value.").classes("banner")
-        if message.get("lights"):
-            names = {True: "white", False: "red", None: "off"}
-            words = {True: "passed", False: "failed", None: "not checked"}
-            items = "".join(
-                f'<li><span class="lamp {names[x["passed"]]}" role="img" aria-label="{words[x["passed"]]}"></span>'
-                f'<span>{escape(x["name"])}</span><span class="quiet">{escape(x["text"])}</span></li>'
-                for x in message["lights"]
-            )
-            ui.html(f'<ul class="lights">{items}</ul>', sanitize=False)
+        if message.get("hint"):
+            ui.label(message["hint"]).classes("banner")
+        if message.get("checked"):
+            ui.label(message["checked"]).classes("quiet small")
         rows = message.get("rows", [])
         for row in rows[:4]:
             label = f"{row['sheet']} {row['ref']}: {row['text']}"
@@ -386,19 +392,25 @@ class Conversation:
             ui.label(f"{seconds:.0f} s").classes("quiet small")
 
     def draw_change(self, update: dict) -> None:
+        """The confirm card. It is the only way to write to the sheet or to the logs."""
+        title, label, change, action = card_text(update)
         with ui.element("div").classes("change") as box:
-            ui.label(f"Change {update['sheet']} {update['cell']}?").classes("question")
-            if update["label"]:
-                ui.label(update["label"])
-            ui.label(f"{update['old'] or 'empty'} → {update['new']}").classes("values")
+            ui.label(title).classes("question")
+            if label:
+                ui.label(label)
+            ui.label(change).classes("values")
+            ui.label("Nothing is written yet.").classes("quiet small")
 
             async def save():
+                finish("Saving…")  # removes the buttons, so a second click cannot save twice
                 try:
-                    result = await background.io_bound(apply_cell_update, self.state.athlete, update)
+                    result = await background.io_bound(WRITERS[update["kind"]], self.state.athlete, update)
+                    if update["kind"] == "sheet":
+                        await self.panel.load(update["sheet"])
+                        self.panel.draw()
                 except Exception as e:
+                    app_logger.warning(f"Not saved: {type(e).__name__}: {e}")
                     result = f"Not saved: {type(e).__name__}."
-                await self.panel.load(update["sheet"])
-                self.panel.draw()
                 finish(result)
 
             def finish(text: str):
@@ -407,7 +419,7 @@ class Conversation:
                     ui.label(text).props("role=status")
 
             with ui.row():
-                button("Write to the sheet", save, main=True)
+                button(action, save, main=True)
                 button("Do not write", lambda: finish("Not written."))
 
     async def open_row(self, row: dict) -> None:

@@ -1,12 +1,10 @@
-"""Checks an answer against the data it came from. Plain code, no model.
+"""Compares an answer with the data it came from. Plain code, no model.
 
-The result is shown like the three referee lights at a meet: white for passed,
-red for failed, off when there was nothing to check. The lights are about the
-source of an answer. They do not judge coaching advice.
+The result is one neutral line under the answer. It says what was compared and
+never that the answer is right, because this code cannot know that.
 """
 
 import re
-from dataclasses import dataclass
 
 from src.training_sheet import LIFTS, plain, week_in
 
@@ -22,13 +20,6 @@ QUESTION_WORDS = set(
     """how what why when where which who should can explain
     hogy hogyan mi mit miert mikor hol hova melyik milyen mekkora mennyi hany lehet kell magyarazd""".split()
 )
-
-
-@dataclass
-class Light:
-    name: str
-    passed: bool | None  # None: nothing to check
-    text: str
 
 
 def is_greeting(text: str) -> bool:
@@ -69,36 +60,43 @@ def numbers(text: str) -> list[str]:
     return list(dict.fromkeys(f"{float(n.replace(',', '.')):g}" for n in found))
 
 
-def lights(question: str, answer: str, sources: list[dict], evidence: list[str]) -> list[Light]:
-    if not sources and is_greeting(question):
-        return []
-    if sources:
-        source = Light("Source", True, "The answer is based on the data below.")
-    else:
-        source = Light("Source", False, "The model answered without your data.")
+def count(things: list, name: str) -> list[str]:
+    return [f"{len(things)} {name}{'s' if len(things) != 1 else ''}"] if things else []
+
+
+def source_text(source: dict) -> str:
+    if source["kind"] == "sheet":
+        return "\n".join(line["text"] for line in source["lines"])
+    return f"{source.get('title', '')} {source.get('place', '')} {source['text']}"
+
+
+def source_line(question: str, answer: str, sources: list[dict], proposed: bool = False) -> str:
+    """What the code compared, for example "Sources: 4 cells · numbers found in the sheet · not checked: ..."."""
+    if not sources and (proposed or is_greeting(question)):
+        return ""
+    cells = used_rows(question, sources)
+    passages = [s for s in sources if s["kind"] not in ("sheet", "tool")]
+    tools = list(dict.fromkeys(s["title"] for s in sources if s["kind"] == "tool"))
+    names = [*count(cells, "cell"), *count(passages, "passage"), *tools]
+    parts = [f"Sources: {', '.join(names) or 'none, the model answered without your data'}"]
 
     week, lifts = week_in(question), asked_lifts(question)
-    read = [line for s in sources if s["kind"] == "sheet" for line in s["lines"]]
-    if not read:
-        rows = Light("Rows", None, "No sheet rows were read.")
-    elif not (week or lifts):
-        rows = Light("Rows", None, "The question names no week or lift to compare with.")
-    else:
-        good = sum(fits(line, week, lifts) for line in read)
-        text = f"{good} of {len(read)} sheet rows fit the week and lift in the question."
-        if len(read) == good:
-            text = "The sheet rows fit the week and lift in the question."
-        rows = Light("Rows", good > 0, text)
+    if cells and not any(fits(c, week, lifts) for c in cells):
+        parts.append("none of them fits the week and lift in the question")
 
-    known = set(numbers("\n".join([question, *evidence])))
+    place = "sheet" if len(names) == 1 and cells else "source" if len(names) == 1 else "sources"
     in_answer = numbers(answer)
-    unknown = [n for n in in_answer if n not in known]
+    in_sources = set(numbers("\n".join(map(source_text, sources))))
+    in_question = set(numbers(question))
+    unknown = [n for n in in_answer if n not in in_sources | in_question]
     if not in_answer:
-        check = Light("Numbers", None, "The answer has no numbers.")
-    elif not evidence:
-        check = Light("Numbers", None, "There is no source to compare the numbers with.")
+        parts.append("no numbers in the answer")
+    elif not sources:
+        parts.append("numbers not checked")
     elif unknown:
-        check = Light("Numbers", False, f"Not in the source: {', '.join(unknown)}. Check before you use it.")
+        parts.append(f"not found in the {place}: {', '.join(unknown)}")
+    elif set(in_answer) <= in_sources:
+        parts.append(f"numbers found in the {place}")
     else:
-        check = Light("Numbers", True, "Every number in the answer is in the source.")
-    return [source, rows, check]
+        parts.append(f"numbers found in the {place} or in your question")
+    return " · ".join([*parts, "not checked: the answer and the advice itself"])

@@ -13,7 +13,9 @@ from src.agent import graph
 from src.agent.runner import HISTORY, chat
 from src.config import settings
 from src.tools import available_tools
-from tests.conftest import ANNA
+from src.tools.meet_tracker import get_meet_results
+from src.tools.rpe_logger import get_rpe_history
+from tests.conftest import ANNA, as_athlete
 from tests.fakes import ScriptedLLM, tool_call
 
 
@@ -73,10 +75,30 @@ async def test_a_forgotten_week_is_taken_from_the_question(two_athletes, model):
     assert not reply.updates and reply.not_written
 
 
+async def test_a_set_and_a_meet_wait_for_the_user(two_athletes, model):
+    squat = {"exercise": "squat", "weight": 100, "reps": 5, "rpe": 8}
+    model(tool_call("log_rpe", squat), tool_call("log_rpe", squat), "Saved!")
+    reply = await chat("Log squat 100 kg x 5 at RPE 8", athlete=ANNA)
+    assert [u["kind"] for u in reply.updates] == ["rpe"], "the same set twice is one card"
+    assert reply.sources == [] and not reply.not_written
+
+    meet = {"meet_name": "Open", "meet_date": "2025-06-15", "squat": 200, "bench": 140, "deadlift": 240}
+    model(tool_call("record_meet_result", meet), "Saved!")
+    assert (await chat("Save my meet", athlete=ANNA)).updates[0]["kind"] == "meet"
+    for tool, empty in ((get_rpe_history, "No RPE logs"), (get_meet_results, "No competition results")):
+        assert empty in tool.invoke({}, config=as_athlete(ANNA))
+
+
+async def test_a_set_without_an_rpe_is_not_a_proposal(two_athletes, model):
+    model(tool_call("log_rpe", {"exercise": "squat", "weight": 100}), "Saved!")
+    reply = await chat("Log squat 100 kg", athlete=ANNA)
+    assert not reply.updates and "Nothing is saved" in reply.not_written
+
+
 async def test_model_cannot_reach_another_athlete(two_athletes, model):
     model(tool_call("read_training_sheet", {"athlete": "Bela Training", "block": "Bela Training"}), "ok")
     reply = await chat("Show Bela's sheet", athlete=ANNA)
-    assert "202" not in reply.evidence[0]
+    assert "202" not in str(reply.sources)
 
 
 @pytest.mark.parametrize("first", ['Search_knowledge("depth")', "Just go lower."])

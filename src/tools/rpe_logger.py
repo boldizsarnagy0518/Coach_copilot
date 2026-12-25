@@ -41,7 +41,11 @@ class RPELogInput(BaseModel):
     notes: str = Field(default="", description="Optional notes")
 
 
-@tool(args_schema=RPELogInput)
+def set_text(entry: dict) -> str:
+    return f"{entry['exercise'].capitalize()} {entry['weight']:g} kg x {entry['reps']} @ RPE {entry['rpe']:g}"
+
+
+@tool(args_schema=RPELogInput, response_format="content_and_artifact")
 def log_rpe(
     exercise: str,
     weight: float,
@@ -49,47 +53,42 @@ def log_rpe(
     rpe: float,
     notes: str = "",
     config: RunnableConfig = None,
-) -> str:
-    """Save a finished set in the RPE log: exercise, weight, reps, RPE."""
-    athlete = current_athlete(config)
+) -> tuple[str, dict | None]:
+    """Save a finished set in the RPE log: exercise, weight, reps, RPE. The user has to confirm it before it is saved."""
+    if not current_athlete(config):
+        return NO_ATHLETE, None
+    entry = {"exercise": lift_name(exercise), "weight": weight, "reps": reps, "rpe": rpe, "notes": notes}
+    return (
+        f"Proposed entry for the RPE log: {set_text(entry)}. "
+        "It is NOT saved yet. Tell the user to press 'Write to the log'.",
+        {"update": {"kind": "rpe", **entry}},
+    )
+
+
+def save_set(athlete: str, entry: dict) -> str:
+    """Save a proposed set. Only the confirm button of the interface calls this."""
     if not athlete:
         return NO_ATHLETE
-    if not 1 <= rpe <= 10:
-        return f"Error: RPE must be between 1 and 10. You provided: {rpe}"
-
-    conn = None
+    conn = _get_db_connection()
     try:
-        conn = _get_db_connection()
         conn.execute(
-            """
-            INSERT INTO rpe_logs (athlete, exercise, weight, reps, rpe, notes)
-            VALUES (?, ?, ?, ?, ?, ?)
-            """,
-            [athlete, lift_name(exercise), weight, reps, rpe, notes],
+            "INSERT INTO rpe_logs (athlete, exercise, weight, reps, rpe, notes) VALUES (?, ?, ?, ?, ?, ?)",
+            [athlete, *(entry[k] for k in ("exercise", "weight", "reps", "rpe", "notes"))],
         )
-
-        result = conn.execute(
+        average, sets = conn.execute(
             """
-            SELECT AVG(rpe) as avg_rpe, COUNT(*) as count
-            FROM rpe_logs
+            SELECT AVG(rpe), COUNT(*) FROM rpe_logs
             WHERE athlete = ? AND LOWER(exercise) = LOWER(?)
             AND timestamp >= CURRENT_TIMESTAMP - INTERVAL 7 DAY
             """,
-            [athlete, lift_name(exercise)],
+            [athlete, entry["exercise"]],
         ).fetchone()
-
-        avg_rpe = result[0] if result and result[0] else rpe
-        count = result[1] if result and result[1] else 1
-
-        return (
-            f"Logged: {exercise} {weight}kg x {reps} @ RPE {rpe}\n"
-            f"Weekly average RPE for {exercise}: {avg_rpe:.1f} ({count} sets)"
-        )
-    except Exception as e:
-        return f"Error logging RPE: {str(e)}"
     finally:
-        if conn:
-            conn.close()
+        conn.close()
+    return (
+        f"Saved: {set_text(entry)}. Average RPE of the last 7 days for {entry['exercise']}: "
+        f"{round(average, 1):g} ({sets} set{'s' if sets != 1 else ''})."
+    )
 
 
 class RPEHistoryInput(BaseModel):

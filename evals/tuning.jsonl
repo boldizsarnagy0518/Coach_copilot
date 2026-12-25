@@ -13,8 +13,8 @@
 {"q": "Set the actual weight of my week 4 deadlift to 130", "lang": "en", "route": "command", "tools": ["read_training_sheet", "update_training_cell"], "update": ["AH11", "130"]}
 {"q": "Show my RPE history", "lang": "en", "route": "command", "tools": ["get_rpe_history"], "must": ["97.5"]}
 {"q": "Milyen RPE-k voltak az elmúlt héten?", "lang": "hu", "route": "command", "tools": ["get_rpe_history"], "must": ["9"]}
-{"q": "Log squat 100 kg x 5 at RPE 8", "lang": "en", "route": "command", "tools": ["log_rpe"], "must": ["100"]}
-{"q": "Rögzítsd: fekvenyomás 55 kg, 6 ismétlés, RPE 7,5", "lang": "hu", "route": "command", "tools": ["log_rpe"], "must": ["55"]}
+{"q": "Log squat 100 kg x 5 at RPE 8", "lang": "en", "route": "command", "tools": ["log_rpe"], "entry": ["squat", 100, 5, 8]}
+{"q": "Rögzítsd: fekvenyomás 55 kg, 6 ismétlés, RPE 7,5", "lang": "hu", "route": "command", "tools": ["log_rpe"], "entry": ["bench press", 55, 6, 7.5]}
 {"q": "What are my competition PRs?", "lang": "en", "route": "command", "tools": ["get_meet_results"], "must": ["112.5", "60", "140"]}
 {"q": "Mi volt az eredményem a legutóbbi versenyemen?", "lang": "hu", "route": "command", "tools": ["get_meet_results"], "must": ["312.5"]}
 {"q": "How much did my total improve between my two meets?", "lang": "en", "route": "command", "tools": ["get_meet_results"], "must": ["20"]}

@@ -3,13 +3,13 @@ body.body--dark {
   color-scheme: dark;
   --page: #171c21; --panel: #1f262c; --raised: #2a333b; --line: #3a4650;
   --text: #eceff1; --quiet: #a9b4bd; --action: #a8c8ee; --action-text: #10202f;
-  --mark: #4a3f12; --mark-line: #e8c23a; --white-light: #ffffff; --red-light: #e5484d; --danger: #ff8a8a;
+  --mark: #4a3f12; --mark-line: #e8c23a; --danger: #ff8a8a;
 }
 body.body--light {
   color-scheme: light;
   --page: #eef1f3; --panel: #ffffff; --raised: #f3f6f8; --line: #c6cfd6;
   --text: #1a2127; --quiet: #55626c; --action: #1c4f86; --action-text: #ffffff;
-  --mark: #ffefad; --mark-line: #a47a00; --white-light: #ffffff; --red-light: #c9252b; --danger: #a81e24;
+  --mark: #ffefad; --mark-line: #a47a00; --danger: #a81e24;
 }
 body { background: var(--page) !important; color: var(--text); font-family: "Segoe UI", system-ui, -apple-system, Roboto, sans-serif; font-size: 15px; line-height: 1.45; }
 .nicegui-content { padding: 0; gap: 0; width: 100%; }
@@ -75,12 +75,6 @@ table caption { position: absolute; width: 1px; height: 1px; overflow: hidden; c
 .answer p { margin: 0 0 8px; }
 .answer h1, .answer h2, .answer h3 { font-size: 1rem; margin: 8px 0 4px; }
 .answer table { border-collapse: collapse; } .answer td, .answer th { border: 1px solid var(--line); padding: 3px 8px; }
-.lights { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: .87rem; }
-.lights li { display: grid; grid-template-columns: 18px 62px 1fr; gap: 6px; align-items: start; }
-.lamp { width: 14px; height: 14px; margin-top: 3px; border-radius: 50%; border: 2px solid var(--quiet); }
-.lamp.white { background: var(--white-light); border-color: var(--quiet); box-shadow: 0 0 0 1px var(--panel) inset; }
-.lamp.red { background: var(--red-light); border-color: var(--red-light); }
-.lamp.off { background: transparent; border-style: dashed; }
 .source-row { width: 100%; text-align: left; background: var(--raised) !important; color: var(--text) !important; padding: 6px 10px !important; font-weight: 400 !important; }
 .source-row .q-btn__content { justify-content: flex-start; text-align: left; }
 .passage { background: var(--raised); border-radius: 6px; padding: 8px 10px; font-size: .9rem; white-space: pre-line; overflow-wrap: anywhere; }

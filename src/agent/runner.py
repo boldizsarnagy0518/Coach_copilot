@@ -27,21 +27,26 @@ class Reply:
     tools: list[str] = field(default_factory=list)
     sources: list[dict] = field(default_factory=list)
     updates: list[dict] = field(default_factory=list)  # proposed changes, not written yet
-    evidence: list[str] = field(default_factory=list)  # texts that the model has seen
 
     @property
-    def not_written(self) -> bool:
-        """The model tried to change the sheet, but there is no valid proposal."""
-        return "update_training_cell" in self.tools and not self.updates
+    def not_written(self) -> str:
+        """What is missing when the model tried to write, but there is no valid proposal."""
+        return "" if self.updates else next((WRITING[t] for t in self.tools if t in WRITING), "")
+
+
+# Tools that propose something to write. Nothing is written before the user confirms.
+WRITING = {
+    "update_training_cell": "Nothing is written. Name the exercise, the week and the new value.",
+    "log_rpe": "Nothing is saved. Name the exercise, the weight, the reps and the RPE.",
+    "record_meet_result": "Nothing is saved. Name the meet, the date and the three lifts.",
+}
 
 
 # Titles for tools whose result is a short text.
 TITLES = {
     "list_training_sheets": "Training blocks",
     "get_rpe_history": "RPE log",
-    "log_rpe": "RPE log",
     "get_meet_results": "Meet results",
-    "record_meet_result": "Meet results",
     "calculate_e1rm": "Calculator",
     "calculate_ipf_gl": "Calculator",
     "calculate_plates": "Calculator",
@@ -55,14 +60,12 @@ def read_tool_message(message: ToolMessage, reply: Reply) -> None:
     """Keep what a tool found, so the interface can show it next to the answer."""
     reply.tools.append(message.name)
     artifact = message.artifact or {}
-    if "update" in artifact:
+    if "update" in artifact and artifact["update"] not in reply.updates:
         reply.updates.append(artifact["update"])
     failed = message.status == "error" or message.content.startswith("Error")
     sources = artifact.get("sources", [])
     if not sources and not failed and message.name in TITLES:
         sources = [{"kind": "tool", "title": TITLES[message.name], "text": message.content}]
-    if sources or "update" in artifact:
-        reply.evidence.append(message.content)
     reply.sources += sources
 
 

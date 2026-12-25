@@ -41,3 +41,8 @@ class ScriptedLLM:
 
 def tool_call(name, args=None, id="call-1"):
     return AIMessage(content="", tool_calls=[{"name": name, "args": args or {}, "id": id}])
+
+
+def propose(tool, args: dict, config: dict):
+    """Call a tool like the graph does. The message carries the proposal for the confirm card."""
+    return tool.invoke({"name": tool.name, "args": args, "id": "1", "type": "tool_call"}, config=config)

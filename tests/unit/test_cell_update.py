@@ -3,19 +3,14 @@
 import pytest
 
 from src.tools.sheets import apply_cell_update, update_training_cell
+from tests import fakes
 from tests.conftest import ANNA, BELA, as_athlete
 
 SQUAT = {"exercise": "squat", "week": "1", "field": "planned_weight", "value": "105"}
 
 
 def propose(athlete, **changes):
-    call = {
-        "name": "update_training_cell",
-        "args": {**SQUAT, **changes},
-        "id": "1",
-        "type": "tool_call",
-    }
-    return update_training_cell.invoke(call, config=as_athlete(athlete))
+    return fakes.propose(update_training_cell, {**SQUAT, **changes}, as_athlete(athlete))
 
 
 def test_tool_shows_old_and_new_value_but_does_not_write(two_athletes):
@@ -23,6 +18,7 @@ def test_tool_shows_old_and_new_value_but_does_not_write(two_athletes):
     assert two_athletes[ANNA].sheet1.writes == []
     assert "101 -> 105" in message.content and "NOT written" in message.content
     assert message.artifact["update"] == {
+        "kind": "sheet",
         "sheet": "C1B1",
         "cell": "E3",
         "label": "Week 1, Monday, Squat, planned weight",
