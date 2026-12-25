@@ -23,6 +23,6 @@ ALL_TOOLS = [
 
 def available_tools() -> list:
     """Tools that can work with the current settings. A shorter list is faster and clearer."""
-    if settings.youtube_api_key and settings.youtube_channel_id:
+    if settings.youtube_api_key and settings.youtube_channel_id and settings.youtube_channel_url:
         return ALL_TOOLS
     return [t for t in ALL_TOOLS if t not in CHANNEL_TOOLS]

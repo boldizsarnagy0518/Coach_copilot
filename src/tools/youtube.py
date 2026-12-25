@@ -11,9 +11,9 @@ from src.config import settings
 
 _splitter = RecursiveCharacterTextSplitter(chunk_size=1000, chunk_overlap=100)
 
-# Your channel info
-CHANNEL_URL = settings.youtube_channel_url or "https://www.youtube.com/@boldinagy"
-CHANNEL_HANDLE = "@boldinagy"
+# The coach's channel, from .env
+CHANNEL_URL = settings.youtube_channel_url.rstrip("/")
+CHANNEL_HANDLE = CHANNEL_URL.rsplit("/", 1)[-1]
 
 # Lazy-initialized YouTube API client
 _youtube_api = None
@@ -102,7 +102,7 @@ def load_youtube_transcript(url: str) -> str:
 
 @tool
 def get_coach_channel_info() -> str:
-    """Get information about the coach's YouTube channel. Use when user asks about Boldi's videos or channel."""
+    """Get information about the coach's YouTube channel. Use when the user asks about the coach's channel."""
     api = _get_youtube_api()
 
     if api and settings.youtube_channel_id:

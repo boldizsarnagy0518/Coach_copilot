@@ -1,140 +1,109 @@
 # Coach Copilot
 
-**AI-powered Powerlifting Coach Assistant** built with **LangGraph**, **RAG**, and **NiceGUI**.
+An assistant for powerlifting coaches. It answers questions about an athlete's training block and shows the sheet rows behind every answer. It runs with a local language model, so the training data can stay on your computer.
 
-An **agentic system** that acts as a personalized powerlifting coach. It classifies user input, retrieves knowledge from documents and YouTube, and uses specialized tools for calculations.
+![The training block with the cells behind the answer marked](docs/demo.png)
 
-![Agent Graph](agent_graph.png)
+## Try it in five minutes
 
-## Key Features
-
-- **Smart Input Classification**: LLM-powered routing (commands skip RAG, questions use full pipeline)
-- **Multi-Athlete Support**: PIN-protected login, per-athlete Google Sheets access
-- **Agentic Workflow (LangGraph)**:
-  - Planning node for complex query analysis
-  - Hybrid RAG with document grading
-  - Web search fallback for current information
-- **Powerlifting Tools**: E1RM calculator, IPF GL Points, Plate Loading
-- **Dual LLM Support**: Ollama (local) or Gemini (API)
-- **YouTube Integration**: Transcript extraction from coaching videos
-
-## Quick Start
+You need [uv](https://docs.astral.sh/uv/) and [Ollama](https://ollama.com/). No Google account and no API key.
 
 ```bash
-# Clone
 git clone https://github.com/boldizsarnagy0518/Coach_copilot.git
 cd Coach_copilot
+ollama pull qwen2.5:3b
+ollama pull nomic-embed-text
+uv run coach-demo
+```
 
-# Install (using uv - fast Python package manager)
-uv sync
+The two models are about 2.2 GB. The app opens at [http://localhost:8080](http://localhost:8080). Choose one of the two invented athletes and ask, for example:
 
-# Configure
+- "What did I squat in week 3?"
+- "Set the actual weight of my week 4 squat to 102.5"
+- "Mit mond a videó a felhúzás beállásáról?"
+
+Without Ollama you can still open the demo and look at the training block. The app then says that there is no model. It never shows a prepared answer.
+
+## What it does
+
+- **Reads the training sheet** in the coach's layout: weeks side by side, days below each other, Hungarian or English headers.
+- **Marks the cells** that an answer is based on. Click a row under the answer to find it in the block.
+- **Checks every answer with three lights**, like the referees at a meet. This is plain code, not a second model:
+  - _Source:_ did the answer use your data at all?
+  - _Rows:_ did the model read rows for the week and lift in the question?
+  - _Numbers:_ is every number of the answer also in the source?
+- **Changes a cell only after you confirm it.** You see the old and the new value first.
+- **Keeps athletes apart.** The server gives the logged-in athlete to every tool. The model cannot see or choose the athlete.
+- **Logs RPE and meet results** in a local DuckDB file, and calculates estimated maxes, IPF GL points and plates.
+- **Searches your own video transcripts, notes and rulebooks**, and shows the passage and the time in the video.
+
+## How it works
+
+![Agent graph](agent_graph.png)
+
+The model gets the question and a list of tools. It calls tools until it can answer, at most four per question. If the model answers a question without a tool, the app searches the coach's files itself. Earlier versions also rewrote, classified, planned and graded with extra model calls. In [the measurement](evals/README.md) none of these steps was worth its time, so they are gone.
+
+More details are in [Architecture.md](Architecture.md).
+
+## How well it works
+
+{RESULTS}
+
+## Use it with your own data
+
+```bash
 cp .env.example .env
-# Edit .env with your settings
-
-# Run
 uv run coach
 ```
 
-Open [http://localhost:8080](http://localhost:8080). Stop the app with `Ctrl+C`.
+1. Create a Google service account, save its key as `secrets/credentials.json`, and share each athlete's spreadsheet with it. Give edit rights only if the app may write to the sheet.
+2. Add every athlete to `ATHLETE_PINS` in `.env`. The key is the exact title of the spreadsheet: `ATHLETE_PINS={"Example Athlete": "choose-your-own-pin"}`
+3. Name the tabs `C1B1`, `C1B2` and so on (cycle and block). The app opens the newest one.
 
-To log in and chat you also need:
+To use Gemini instead of Ollama, set `LLM_PROVIDER=gemini`, `EMBEDDING_PROVIDER=gemini` and `GEMINI_API_KEY`. Your questions and the sheet rows are then sent to Google.
 
-- a Google service account file at `secrets/credentials.json`, with the athletes' spreadsheets shared with that account
-- an Ollama server with the models named in `.env`, or a Gemini API key with `LLM_PROVIDER=gemini` and `EMBEDDING_PROVIDER=gemini`
+### Your own files
 
-## Configuration
+| Folder              | Files                  | Shown in the answer |
+| ------------------- | ---------------------- | ------------------- |
+| `data/transcripts/` | `.srt`, `.vtt`, `.txt` | title and time      |
+| `data/notes/`       | `.md`                  | title               |
+| `data/rules/`       | `.pdf`                 | title and page      |
 
-Key settings in `.env`:
+Restart the app after a change. Git ignores your transcripts and rulebooks. The rulebooks belong to their publishers, so download them from the official pages: [IPF](https://www.powerlifting.sport/rules/codes/info/technical-rules), [USA Powerlifting](https://www.usapowerlifting.com/rulebook/), [Special Olympics (PDF)](https://media.specialolympics.org/resources/sports-essentials/sport-rules/Sports-Essentials-Powerlifting-Rules-2024.pdf).
 
-```env
-# LLM Provider: "ollama" or "gemini"
-LLM_PROVIDER=ollama
-OLLAMA_MODEL=qwen2.5:3b
-OLLAMA_FAST_MODEL=qwen2.5:0.5b
+## Safety
 
-# For Gemini
-GEMINI_API_KEY=your-key
-GEMINI_MODEL=gemini-2.0-flash
-GEMINI_FAST_MODEL=gemini-2.0-flash-lite
-
-# Athlete PINs. Key: the exact title of the athlete's Google spreadsheet.
-ATHLETE_PINS={"Example Athlete": "choose-your-own-pin"}
-```
-
-## Rulebooks
-
-The rulebooks belong to their publishers, so this repository does not include them. Download the current version from the official page:
-
-- [IPF Technical Rules](https://www.powerlifting.sport/rules/codes/info/technical-rules)
-- [USA Powerlifting Rulebook](https://www.usapowerlifting.com/rulebook/)
-- [Special Olympics Powerlifting Rules, 2024 (PDF)](https://media.specialolympics.org/resources/sports-essentials/sport-rules/Sports-Essentials-Powerlifting-Rules-2024.pdf)
-
-Put your PDF files in `data/rules/`. Git ignores PDF files in that folder. The app indexes them, together with the `.md` files in `data/notes/`, on the first start. If you add a file later, stop the app, delete the `data/chroma_db/` folder and start the app again.
-
-## Sample Data
-
-The RPE log and the competition results are stored in `data/athlete_data.duckdb`. This file is not in the repository. To create it with fictional data:
-
-```bash
-uv run python -m src.utils.seed_data
-```
-
-The script does not change a database that already has rows.
-
-## Project Structure
-
-```
-src/
-├── agent/           # LangGraph workflow
-│   ├── graph.py     # State machine with tool calling
-│   ├── nodes.py     # Classify, Plan, Retrieve, Grade, Generate
-│   └── state.py     # Pydantic state schema
-├── tools/           # LangChain tools
-│   ├── calculators.py
-│   ├── sheets.py
-│   ├── youtube.py
-│   └── web_search.py
-├── app.py           # NiceGUI frontend
-├── config.py        # Settings
-├── llm.py           # Provider abstraction
-├── rag.py           # Vector store (ChromaDB)
-└── utils/
-    └── seed_data.py # Fictional sample data
-data/
-├── notes/           # Links to recommended articles, and your own notes
-└── rules/           # Your own rulebook PDFs (not in Git)
-```
-
-## Tech Stack
-
-| Component       | Technology      |
-| --------------- | --------------- |
-| Orchestration   | LangGraph       |
-| LLM             | Ollama / Gemini |
-| Embeddings      | Ollama / Gemini |
-| Vector Store    | ChromaDB        |
-| UI              | NiceGUI         |
-| Package Manager | uv              |
+- The app listens on `127.0.0.1`, so only your computer can open it. `HOST` changes this.
+- Five wrong PINs lock an athlete for 15 minutes.
+- The secret for the login cookie is random and created on the first start.
+- Web search sends the search text to a search engine. LangFuse tracing is off, and sends full chats to LangFuse if you turn it on.
 
 ## Development
 
 ```bash
-# Run tests
 uv run pytest
+```
+
+The tests need no model, no Google account and no network. A GitHub Actions workflow runs them on every pull request.
+
+```
+src/
+├── app.py             # Interface (NiceGUI)
+├── sheet_view.py      # Draws the training block
+├── evidence.py        # The three lights
+├── training_sheet.py  # Reads the coach's sheet layout
+├── demo.py            # Two invented athletes
+├── athlete.py, auth.py  # Who is logged in
+├── rag.py, transcripts.py  # Search in your own files
+├── agent/             # LangGraph graph and runner
+└── tools/             # What the model can call
+evals/                 # Questions and measurement
 ```
 
 ## Known limits
 
-Checked on 24 December 2026 on Windows 11, in a clean clone with the settings from `.env.example`, without Google credentials and without an Ollama server.
-
-- **Login:** without Google credentials the login page opens, but it shows "No athletes found" and you cannot continue.
-- **Knowledge base:** the repository contains no rulebooks or coaching texts, only [links to articles](data/notes/README.md). Add your own files to get useful document search. Without Ollama the app starts, but it logs a warning and indexes nothing.
-- **Tests:** all 36 tests pass with `uv run pytest`. They use mocks for the language model and for Google Sheets, so they do not check the live services.
-- **Re-indexing:** `FORCE_REINDEX=true` adds every document a second time (checked with stand-in embeddings). Delete `data/chroma_db/` instead.
-- **Security:** the app listens on all network interfaces, not only on `localhost`. The code has no limit on PIN attempts. Do not put it on the public internet.
-- **`restart.ps1`:** it is written to stop every Python process on the computer, not only this app. It was not run.
-- **Not tested:** chat answers with a live model, Gemini, Google Sheets, YouTube, web search and Docker.
+{LIMITS}
 
 ---
 

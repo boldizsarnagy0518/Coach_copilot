@@ -13,7 +13,7 @@ from src.training_sheet import LIFTS, plain, week_in
 # Messages with only these words need no check.
 GREETING = set(
     """hi hey hello there coach greetings good morning afternoon evening night thanks thank you
-    thx very much bye goodbye ok okay great cool
+    thx very much that helps a lot bye goodbye ok okay great cool
     szia sziasztok hello hali udv jo reggelt napot estet ejszakat edzo
     koszi koszonom koszonjuk szepen nagyon rendben szuper viszlat""".split()
 )

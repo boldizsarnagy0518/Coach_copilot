@@ -147,4 +147,5 @@ def test_channel_tools_are_offered_only_with_a_key(monkeypatch):
     assert "read_training_sheet" in names and "search_channel_videos" not in names
     monkeypatch.setattr(settings, "youtube_api_key", "x")
     monkeypatch.setattr(settings, "youtube_channel_id", "x")
+    monkeypatch.setattr(settings, "youtube_channel_url", "https://www.youtube.com/@example")
     assert "search_channel_videos" in {t.name for t in available_tools()}

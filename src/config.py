@@ -38,7 +38,7 @@ class Settings(BaseSettings):
     # Empty: a random secret is created on the first start and kept in .nicegui/
     storage_secret: str = ""
 
-    youtube_channel_url: str = "https://www.youtube.com/@boldinagy"
+    youtube_channel_url: str = ""
     youtube_api_key: str | None = None
     youtube_channel_id: str | None = (
         None  # e.g., "UCxxxxxxxx" - can be found in channel URL

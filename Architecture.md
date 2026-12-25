@@ -6,8 +6,9 @@
 2. `agent/runner.py` starts the graph and puts the athlete into the run configuration.
 3. The **agent** step sends the question and the tool list to the model. The model asks for a tool or writes the answer.
 4. The **tools** step runs the tool. The tool reads the athlete from the run configuration (`athlete.py`). The athlete is not a tool argument, so the model can neither see nor change it. Without an athlete the tool refuses.
-5. Steps 3 and 4 repeat, at most four tool calls per question. After that the model has to answer.
-6. The page shows the answer, the rows or passages that the tools returned, and three lights from `evidence.py`.
+5. If the model answers a question without any tool, the app replaces this answer: it calls `search_knowledge` with the question and lets the model answer from the passages.
+6. Steps 3 and 4 repeat, at most four tool calls per question. After that the model has to answer.
+7. The page shows the answer, the rows or passages that the tools returned, and three lights from `evidence.py`.
 
 The conversation, including tool requests and tool results, stays in the graph state during a question. Between questions the app keeps only the text of the last ten messages.
 

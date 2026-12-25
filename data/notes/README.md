@@ -24,4 +24,4 @@ This folder holds links only. The articles belong to their authors.
 
 ## Your own notes
 
-Put your own notes in this folder as `.md` files. The app indexes every `.md` file here, including this list.
+Put your own notes in this folder as `.md` files and restart the app. It searches every `.md` file here except this list.
