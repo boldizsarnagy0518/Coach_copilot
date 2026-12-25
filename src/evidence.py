@@ -59,6 +59,7 @@ def used_rows(question: str, sources: list[dict]) -> list[dict]:
 
 def numbers(text: str) -> list[str]:
     text = re.sub(r"(?m)^\s*\d+[.)]\s", " ", text)  # numbering of a list
+    text = re.sub(r"(?<=\d)x(?=\d)", " ", text)  # 3x25
     found = re.findall(r"(?<![\w.,])\d+(?:[.,]\d+)?", text)
     return list(dict.fromkeys(f"{float(n.replace(',', '.')):g}" for n in found))
 

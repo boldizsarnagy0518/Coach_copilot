@@ -103,7 +103,13 @@ evals/                 # Questions and measurement
 
 ## Known limits
 
-{LIMITS}
+- **The small model makes mistakes.** It can choose the wrong tool or mix up planned and actual weights. Its Hungarian is often clumsy. The lights show missing sources and unknown numbers. They cannot show that a sentence is wrong. Read the marked cells before you act on an answer.
+- **Search was measured with seven short passages.** I do not know yet how good it is with a large library. For Hungarian questions the embedding model prefers Hungarian files, even when an English file fits better.
+- **An answer takes about {SECONDS} seconds** on a laptop without a GPU, and the first one takes longer.
+- **RPE sets and meet results are saved at once,** without a confirm step. The app cannot delete them yet.
+- **Anyone with a PIN sees one athlete.** There is no separate coach account for all athletes.
+- **Not tested in this version:** real Google Sheets, Gemini, the YouTube channel tools, LangFuse and the Docker files. The tests and the demo use invented data only.
+- The app reads the coach's layout: a row with "Week 1", "Week 2" and so on, and under it a header row for each day. Other layouts can be shown, but the model may read them wrongly.
 
 ---
 

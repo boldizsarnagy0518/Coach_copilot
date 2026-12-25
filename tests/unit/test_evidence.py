@@ -63,3 +63,7 @@ def test_questions_with_and_without_a_question_mark():
         assert is_question(text), text
     for text in ("Thanks, that helps", "Köszi, holnap jövök", "Log squat 100 kg x 5 at RPE 8"):
         assert not is_question(text), text
+
+
+def test_numbers_around_a_multiplication_sign():
+    assert numbers("3x25kg + 1 x 1.25 kg") == ["3", "25", "1", "1.25"]
