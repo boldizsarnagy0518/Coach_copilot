@@ -2,7 +2,7 @@
 
 An assistant for powerlifting coaches. It answers questions about an athlete's training block and shows the sheet rows behind every answer. It runs with a local language model, so the training data can stay on your computer.
 
-![The training block with the cells behind the answer marked](docs/demo.png)
+![The training block on the left, the questions on the right. The cell behind the answer is marked, and a proposed change waits for a confirmation.](docs/demo.jpg)
 
 ## Try it in five minutes
 
@@ -36,6 +36,10 @@ Without Ollama you can still open the demo and look at the training block. The a
 - **Keeps athletes apart.** The server gives the logged-in athlete to every tool. The model cannot see or choose the athlete.
 - **Logs RPE and meet results** in a local DuckDB file, and calculates estimated maxes, IPF GL points and plates.
 - **Searches your own video transcripts, notes and rulebooks**, and shows the passage and the time in the video.
+
+![An answer about filming the squat, with the passage and the time in the video](docs/demo-video.jpg)
+
+The athletes, numbers and videos in both pictures are invented.
 
 ## How it works
 
