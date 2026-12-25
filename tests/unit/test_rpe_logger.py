@@ -17,7 +17,7 @@ def test_log_and_read_back():
     )
     assert "140.0kg x 5 @ RPE 8.0" in out
     history = get_rpe_history.invoke({"exercise": "squat", "days": 7}, config=ME)
-    assert "Squat 140.0kg x 5 @ RPE 8.0 (felt good)" in history
+    assert "Squat 140 kg x 5 @ RPE 8 (felt good)" in history
 
 
 def test_rpe_above_ten_is_rejected():

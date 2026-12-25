@@ -50,6 +50,27 @@ def plain(text: str) -> str:
     return text.lower().strip().rstrip(".:")
 
 
+ORDINALS = {
+    word: number
+    for number, words in enumerate(
+        ("first elso", "second masodik", "third harmadik", "fourth negyedik", "fifth otodik", "sixth hatodik"), 1
+    )
+    for word in words.split()
+}
+_ORDINAL_WEEK = re.compile(rf"\b({'|'.join(ORDINALS)})\s+(?:week|het)")
+_NUMBER_WEEK = re.compile(r"\bweek\s*(\d+)|(\d+)(?:\.|st|nd|rd|th)?\s*(?:week|het(?!fo))")
+
+
+def week_in(text: str) -> str:
+    """The week that a question or a tool input names, in English or Hungarian."""
+    text = plain(text)
+    if match := _NUMBER_WEEK.search(text):
+        return match.group(1) or match.group(2)
+    if match := _ORDINAL_WEEK.search(text):
+        return str(ORDINALS[match.group(1)])
+    return ""
+
+
 def cell_ref(row: int, col: int) -> str:
     """(12, 11) -> 'K12'. Both numbers start at 1."""
     letters = ""
@@ -181,13 +202,14 @@ def select(entries: list[Entry], exercise: str = "", week: str = "") -> list[Ent
         lifts = [group for group in LIFTS if any(name in wanted for name in group)]
         same_lift = [e for e in entries if any(n in plain(e.exercise) for g in lifts for n in g)]
         entries = exact or partly or same_lift
-    if week:
-        number = re.search(r"\d+", str(week))
+    if week := plain(week):
+        number = re.search(r"\d+", week)
         if number:
             week = number.group()
-        else:
+        elif week in ORDINALS or week_in(week):
+            week = week_in(week) or str(ORDINALS[week])
+        else:  # latest, last, legutóbbi
             done = [int(e.week) for e in entries if e.values.get("actual") and e.week]
-            week = str(max(done)) if done else ""
-        if week:
-            entries = [e for e in entries if e.week == week]
+            week = str(max(done, default=""))
+        entries = [e for e in entries if e.week == week] if week else entries
     return entries

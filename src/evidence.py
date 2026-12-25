@@ -8,17 +8,7 @@ source of an answer. They do not judge coaching advice.
 import re
 from dataclasses import dataclass
 
-from src.training_sheet import LIFTS, plain
-
-ORDINALS = {
-    word: number
-    for number, words in enumerate(
-        ("first elso", "second masodik", "third harmadik", "fourth negyedik", "fifth otodik", "sixth hatodik"), 1
-    )
-    for word in words.split()
-}
-_ORDINAL_WEEK = re.compile(rf"\b({'|'.join(ORDINALS)})\s+(?:week|het)")
-_NUMBER_WEEK = re.compile(r"\bweek\s*(\d+)|(\d+)(?:\.|st|nd|rd|th)?\s*(?:week|het(?!fo))")
+from src.training_sheet import LIFTS, plain, week_in
 
 # Messages with only these words need no check.
 GREETING = set(
@@ -34,15 +24,6 @@ class Light:
     name: str
     passed: bool | None  # None: nothing to check
     text: str
-
-
-def asked_week(question: str) -> str:
-    text = plain(question)
-    if match := _NUMBER_WEEK.search(text):
-        return match.group(1) or match.group(2)
-    if match := _ORDINAL_WEEK.search(text):
-        return str(ORDINALS[match.group(1)])
-    return ""
 
 
 def asked_lifts(question: str) -> list[tuple[str, ...]]:
@@ -63,7 +44,7 @@ def used_rows(question: str, sources: list[dict]) -> list[dict]:
         {**line, "sheet": s["sheet"]} for s in sources if s["kind"] == "sheet" for line in s["lines"]
     ]
     rows = list({(r["sheet"], r["ref"]): r for r in rows}.values())
-    week, lifts = asked_week(question), asked_lifts(question)
+    week, lifts = week_in(question), asked_lifts(question)
     return [r for r in rows if fits(r, week, lifts)] or rows
 
 
@@ -81,7 +62,7 @@ def lights(question: str, answer: str, sources: list[dict], evidence: list[str])
     else:
         source = Light("Source", False, "The model answered without your data.")
 
-    week, lifts = asked_week(question), asked_lifts(question)
+    week, lifts = week_in(question), asked_lifts(question)
     read = [line for s in sources if s["kind"] == "sheet" for line in s["lines"]]
     if not read or not (week or lifts):
         rows = Light("Rows", None, "No week or lift to compare with sheet rows.")

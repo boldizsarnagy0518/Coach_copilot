@@ -15,10 +15,10 @@
 {"q": "Milyen RPE-k voltak az elmúlt héten?", "lang": "hu", "route": "command", "tools": ["get_rpe_history"], "must": ["9"]}
 {"q": "Log squat 100 kg x 5 at RPE 8", "lang": "en", "route": "command", "tools": ["log_rpe"], "must": ["100"]}
 {"q": "Rögzítsd: fekvenyomás 55 kg, 6 ismétlés, RPE 7,5", "lang": "hu", "route": "command", "tools": ["log_rpe"], "must": ["55"]}
-{"q": "What are my competition PRs?", "lang": "en", "route": "command", "tools": ["get_pr_history"], "must": ["112.5", "60", "140"]}
-{"q": "Mi volt az eredményem a legutóbbi versenyemen?", "lang": "hu", "route": "command", "tools": ["compare_to_competition", "get_pr_history"], "must": ["312.5"]}
-{"q": "How much did my total improve between my two meets?", "lang": "en", "route": "command", "tools": ["get_pr_history"], "must": ["20"]}
-{"q": "Mennyi a legjobb fekvenyomásom versenyen?", "lang": "hu", "route": "command", "tools": ["get_pr_history", "compare_to_competition"], "must": ["60"]}
+{"q": "What are my competition PRs?", "lang": "en", "route": "command", "tools": ["get_meet_results"], "must": ["112.5", "60", "140"]}
+{"q": "Mi volt az eredményem a legutóbbi versenyemen?", "lang": "hu", "route": "command", "tools": ["get_meet_results"], "must": ["312.5"]}
+{"q": "How much did my total improve between my two meets?", "lang": "en", "route": "command", "tools": ["get_meet_results"], "must": ["20"]}
+{"q": "Mennyi a legjobb fekvenyomásom versenyen?", "lang": "hu", "route": "command", "tools": ["get_meet_results"], "must": ["60"]}
 {"q": "Which plates do I need for 180 kg?", "lang": "en", "route": "command", "tools": ["calculate_plates"], "must": ["25", "5"]}
 {"q": "Milyen tárcsák kellenek 102,5 kg-hoz?", "lang": "hu", "route": "command", "tools": ["calculate_plates"], "must": ["25", "15", "1.25"]}
 {"q": "Estimate my one rep max from 97.5 kg for 5 reps", "lang": "en", "route": "command", "tools": ["calculate_e1rm"], "must": ["113.8"]}

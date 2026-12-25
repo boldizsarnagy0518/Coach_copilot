@@ -9,11 +9,7 @@ from src.agent.runner import chat
 
 from src.tools import ALL_TOOLS
 from src.tools.knowledge import search_knowledge
-from src.tools.meet_tracker import (
-    compare_to_competition,
-    get_pr_history,
-    record_meet_result,
-)
+from src.tools.meet_tracker import get_meet_results, record_meet_result
 from src.tools.rpe_logger import get_rpe_history, log_rpe
 from src.tools.sheets import list_training_sheets, read_training_sheet, update_training_cell
 from tests.conftest import ANNA, BELA, as_athlete
@@ -22,15 +18,14 @@ DATA_TOOLS = [
     (read_training_sheet, {}),
     (list_training_sheets, {}),
     (search_knowledge, {"query": "brace"}),
-    (update_training_cell, {"exercise": "squat", "week": "1", "field": "actual", "value": "1"}),
+    (update_training_cell, {"exercise": "squat", "week": "1", "value": "1"}),
     (log_rpe, {"exercise": "squat", "weight": 100, "reps": 5, "rpe": 7}),
     (get_rpe_history, {"days": 7}),
     (
         record_meet_result,
         {"meet_name": "M", "meet_date": "2020-01-01", "squat": 1, "bench": 1, "deadlift": 1},
     ),
-    (get_pr_history, {}),
-    (compare_to_competition, {}),
+    (get_meet_results, {}),
 ]
 
 
@@ -70,9 +65,8 @@ def test_meet_results_are_separate(two_athletes):
 
     meet("Anna Open", 100, ANNA)
     assert "over previous best" not in meet("Bela Open", 200, BELA)
-    for tool in (get_pr_history, compare_to_competition):
-        assert "Bela Open" not in tool.invoke({}, config=as_athlete(ANNA))
-        assert "Anna Open" not in tool.invoke({}, config=as_athlete(BELA))
+    assert "Bela Open" not in get_meet_results.invoke({}, config=as_athlete(ANNA))
+    assert "Anna Open" not in get_meet_results.invoke({}, config=as_athlete(BELA))
 
 
 @pytest.mark.parametrize("tool,args", DATA_TOOLS, ids=lambda v: getattr(v, "name", ""))

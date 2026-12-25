@@ -1,90 +1,40 @@
-# Coach Copilot
+# Architecture
 
-AI-powered Powerlifting Coach Assistant
+## One question, step by step
 
-## Architecture
+1. The page knows the logged-in athlete from the session on the server.
+2. `agent/runner.py` starts the graph and puts the athlete into the run configuration.
+3. The **agent** step sends the question and the tool list to the model. The model asks for a tool or writes the answer.
+4. The **tools** step runs the tool. The tool reads the athlete from the run configuration (`athlete.py`). The athlete is not a tool argument, so the model can neither see nor change it. Without an athlete the tool refuses.
+5. Steps 3 and 4 repeat, at most four tool calls per question. After that the model has to answer.
+6. The page shows the answer, the rows or passages that the tools returned, and three lights from `evidence.py`.
 
-```
-src/
-├── config.py        # Settings (Pydantic)
-├── llm.py           # LLM providers (Ollama/Gemini)
-├── rag.py           # Vector store (ChromaDB)
-├── tools/           # LangChain tools
-│   ├── calculators.py  # E1RM, IPF GL, Plates
-│   ├── sheets.py       # Google Sheets read/write
-│   ├── youtube.py      # YouTube transcripts
-│   └── web_search.py   # DuckDuckGo search
-├── agent/           # LangGraph agent
-│   ├── graph.py     # State machine with tool calling
-│   ├── nodes.py     # Plan, Retrieve, Grade, Generate
-│   ├── state.py     # Pydantic state schema
-│   ├── runner.py    # Entry point
-│   └── reformulate_agent.py # PydanticAI Agent
-├── utils/           # Utilities
-│   └── instructor_client.py # Patched LLM client
-└── app.py           # NiceGUI web UI
-```
+The conversation, including tool requests and tool results, stays in the graph state during a question. Between questions the app keeps only the text of the last ten messages.
 
-## Tech Stack
+## Changing the sheet
 
-| Component     | Technology                   |
-| ------------- | ---------------------------- |
-| Orchestration | LangGraph (ReAct pattern)    |
-| LLM           | Ollama (dev) / Gemini (prod) |
-| Embeddings    | Ollama / Gemini              |
-| Vector Store  | ChromaDB                     |
-| UI            | NiceGUI (includes FastAPI)   |
-| Tools         | LangChain @tool decorators   |
-| Frameworks    | PydanticAI, Instructor       |
-| YouTube       | youtube-transcript-api       |
-| Sheets        | gspread + google-auth        |
+`update_training_cell` never writes. It finds the cell from exercise, week and field, and returns a proposal with the old and the new value. Only the confirm button calls `apply_cell_update`. That function reads the cell again and refuses if the value changed in the meantime. Formulas are refused.
 
-## Features
+## Data
 
-- **Agentic RAG** (Plan -> Retrieve -> Grade -> Tool/Generate)
-- **10 LangChain Tools** with Pydantic schemas:
-  - Calculators: E1RM, IPF GL, Plate loading
-  - Sheets: Read, Update, List training data
-  - YouTube: Load transcripts, channel info
-  - Web: DuckDuckGo search
-- Document upload (PDF, TXT, MD) per chat session
-- Google Sheets integration with CnumberBnumber ordering
-- Structured outputs with Pydantic models
+| Data                          | Where                                            | Separated by           |
+| ----------------------------- | ------------------------------------------------ | ---------------------- |
+| Training blocks               | Google Sheets, or memory in the demo             | spreadsheet title      |
+| RPE log, meet results         | DuckDB, `data/athlete_data.duckdb`               | `athlete` column       |
+| Videos, notes, rulebooks      | your files, indexed in `data/chroma_db/`         | shared by all athletes |
+| Uploads in a chat             | memory                                           | chat                   |
+| Saved chats, last 10          | `.nicegui/` on the server                        | browser and athlete    |
 
-## Architecture
+Rows from an older database without an athlete stay in the file, but no tool shows them.
 
-### Safety Layer
+## Tools
 
-- **Recursion Limit**: Max 3 tool calls per user turn (prevents infinite loops).
-- **Tool Error Handling**: Auto-discovery for Sheets, resilient paths for credentials.
-- **Input Classification**: Direct routing for greetings/commands (skips expensive RAG).
-
-## Tool Calling Flow
-
-```
-User Question
-    ↓
-[Reformulate Node] → Clarified Query (PydanticAI)
-    ↓
-[Classify Node] → Greeting/Command? ──→ [Agent Node] (Fast Path)
-    ↓ (Complex Question)
-[Plan Node] → Creates retrieval strategy
-    ↓
-[Retrieve Node] → Searches vector store + uploads
-    ↓
-[Grade Node] → LLM evaluates relevance
-    ↓
-    ├── Relevant → [Generate Node] → Answer
-    └── Not Relevant → [Agent Node] → Can call tools (Max 3 iterations)
-                           ↓     ↑
-                    [Tool Node] ─┘
-```
-
-## Run
-
-```bash
-uv sync
-uv run coach
-```
-
-Opens at http://localhost:8080
+| Tool                                                                       | File                |
+| -------------------------------------------------------------------------- | ------------------- |
+| `read_training_sheet`, `update_training_cell`, `list_training_sheets`      | `sheets.py`         |
+| `search_knowledge`                                                         | `knowledge.py`      |
+| `log_rpe`, `get_rpe_history`                                               | `rpe_logger.py`     |
+| `record_meet_result`, `get_meet_results`                                   | `meet_tracker.py`   |
+| `calculate_e1rm`, `calculate_ipf_gl`, `calculate_plates`                   | `calculators.py`    |
+| `search_web`, `competition_countdown`                                      | `web_search.py`     |
+| `load_youtube_transcript`, and five channel tools that need an API key     | `youtube.py`        |

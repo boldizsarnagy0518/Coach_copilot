@@ -16,11 +16,11 @@ class Settings(BaseSettings):
     ollama_model: str = "qwen2.5:3b"
 
     gemini_api_key: str | None = None
-    gemini_model: str = "gemini-3-flash-preview"
+    gemini_model: str = "gemini-3.5-flash-lite"
 
     embedding_provider: Literal["ollama", "gemini"] = "ollama"
     ollama_embedding_model: str = "nomic-embed-text"
-    gemini_embedding_model: str = "models/text-embedding-004"
+    gemini_embedding_model: str = "models/gemini-embedding-001"
 
     demo: bool = False
     # Folder with your own rules/, notes/ and transcripts/

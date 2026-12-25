@@ -17,9 +17,9 @@
 {"q": "Mutasd az RPE naplómat", "lang": "hu", "route": "command", "tools": ["get_rpe_history"], "must": ["8.5"]}
 {"q": "I just did deadlift 200 kg for 3 reps, RPE 7. Save it.", "lang": "en", "route": "command", "tools": ["log_rpe"], "must": ["200"]}
 {"q": "Mentsd el: guggolás 170 kg x 3, RPE 7", "lang": "hu", "route": "command", "tools": ["log_rpe"], "must": ["170"]}
-{"q": "What is my best total?", "lang": "en", "route": "command", "tools": ["get_pr_history", "compare_to_competition"], "must": ["607.5"]}
-{"q": "Hányadik lettem a legutóbbi versenyen?", "lang": "hu", "route": "command", "tools": ["compare_to_competition", "get_pr_history"], "must": ["1|első"]}
-{"q": "Which meet did I do last?", "lang": "en", "route": "command", "tools": ["compare_to_competition", "get_pr_history"], "must": ["River Classic"]}
+{"q": "What is my best total?", "lang": "en", "route": "command", "tools": ["get_meet_results"], "must": ["607.5"]}
+{"q": "Hányadik lettem a legutóbbi versenyen?", "lang": "hu", "route": "command", "tools": ["get_meet_results"], "must": ["1|első"]}
+{"q": "Which meet did I do last?", "lang": "en", "route": "command", "tools": ["get_meet_results"], "must": ["River Classic"]}
 {"q": "How do I load the bar to 142.5 kg?", "lang": "en", "route": "command", "tools": ["calculate_plates"], "must": ["25", "10", "1.25"]}
 {"q": "Mennyi a becsült maximumom, ha 190 kg-ot háromszor csináltam?", "lang": "hu", "route": "command", "tools": ["calculate_e1rm"], "must": ["209"]}
 {"q": "IPF GL points for a 607.5 total at 92 kg bodyweight, male", "lang": "en", "route": "command", "tools": ["calculate_ipf_gl"], "must": ["79"]}

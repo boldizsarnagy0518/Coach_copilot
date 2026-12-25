@@ -5,6 +5,7 @@ from datetime import date
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode
+from langgraph.prebuilt.tool_node import ToolInvocationError
 
 from src.llm import get_llm
 from src.prompts import SYSTEM_PROMPT
@@ -37,7 +38,9 @@ def agent(state: MessagesState) -> dict:
 
 
 def tool_error(error: Exception) -> str:
-    """Tell the model that a tool failed, without internal details."""
+    """Tell the model what went wrong, without internal details."""
+    if isinstance(error, ToolInvocationError):  # the model gave a wrong input and can correct it
+        return f"Error: {error.message}"
     agent_logger.warning(f"Tool failed: {type(error).__name__}: {error}")
     return f"Error: the tool failed ({type(error).__name__}). Tell the user that it did not work."
 
@@ -52,3 +55,8 @@ def build_graph():
     )
     graph.add_edge("tools", "agent")
     return graph.compile()
+
+
+if __name__ == "__main__":
+    # Draws agent_graph.png from the code. Sends only the step names to mermaid.ink.
+    build_graph().get_graph().draw_mermaid_png(output_file_path="agent_graph.png")

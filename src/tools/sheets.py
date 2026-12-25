@@ -11,7 +11,7 @@ import gspread
 from google.oauth2.service_account import Credentials
 from src.athlete import NO_ATHLETE, current_athlete
 from src.config import settings
-from src.training_sheet import DAYS, cell_ref, parse, plain, select
+from src.training_sheet import DAYS, cell_ref, parse, plain, select, week_in
 
 
 SCOPES = [
@@ -33,11 +33,12 @@ class ReadSheetInput(BaseModel):
 
 class UpdateCellInput(BaseModel):
     exercise: str = Field(description="Exercise, e.g. 'squat'")
-    week: str = Field(description="Week number")
-    field: Literal["sets", "reps", "weight", "rpe", "actual", "note"] = Field(
-        description="'actual' is the weight that was lifted, 'weight' is the planned weight"
-    )
     value: str = Field(description="The new value")
+    week: str = Field(default="", description="Week number, e.g. '4'")
+    field: Literal["actual_weight", "planned_weight", "sets", "reps", "rpe", "note"] = Field(
+        default="actual_weight",
+        description="actual_weight is what was lifted, planned_weight is what the coach planned",
+    )
     day: str = Field(default="", description="Only if the exercise is on two days of the week")
     block: str = Field(default="", description="Leave empty for the current block.")
 
@@ -138,9 +139,9 @@ def read_training_sheet(
 @tool(args_schema=UpdateCellInput, response_format="content_and_artifact")
 def update_training_cell(
     exercise: str,
-    week: str,
-    field: str,
     value: str,
+    week: str = "",
+    field: str = "actual_weight",
     day: str = "",
     block: str = "",
     config: RunnableConfig = None,
@@ -159,6 +160,7 @@ def update_training_cell(
     if value[:1] in tuple("=+-@"):
         return "Error: formulas are not accepted. Nothing was written.", None
 
+    week = week or week_in(block)
     title, grid = load_grid(spreadsheet, block)
     found = select(parse(grid), exercise, week)
     if day and len(found) > 1:
@@ -168,19 +170,23 @@ def update_training_cell(
         options = "; ".join(e.text() for e in found) or "no matching row"
         return f"Error: this does not name exactly one row in {title}: {options}. Nothing was written.", None
     entry = found[0]
-    if field not in entry.columns:
+    column = {"actual_weight": "actual", "planned_weight": "weight"}.get(field, field)
+    if column not in entry.columns:
         return f"Error: {title} has no column for '{field}'. Nothing was written.", None
 
-    names = {"weight": "planned weight", "actual": "actual weight", "rpe": "RPE"}
     label = ", ".join(
-        p for p in (f"Week {entry.week}", entry.day, entry.exercise, names.get(field, field)) if p
+        p for p in (f"Week {entry.week}", entry.day, entry.exercise, field.replace("_", " ")) if p
     )
-    cell, old = entry.cell(field), entry.values.get(field, "")
-    update = {"sheet": title, "cell": cell, "label": label, "old": old, "new": value}
+    cell, old = entry.cell(column), entry.values.get(column, "")
     return (
         f"Proposed change in {title} {cell} ({label}): {old or 'empty'} -> {value}. "
-        "It is NOT written yet. Tell the user to confirm it with the button.",
-        {"update": update},
+        "It is NOT written yet. Tell the user to press 'Write to the sheet'.",
+        {
+            "update": {"sheet": title, "cell": cell, "label": label, "old": old, "new": value},
+            "sources": [
+                {"kind": "sheet", "sheet": title, "lines": [{"ref": entry.ref, "text": entry.text()}]}
+            ],
+        },
     )
 
 

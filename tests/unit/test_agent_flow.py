@@ -54,7 +54,7 @@ async def test_reply_says_what_it_is_based_on(two_athletes, model):
 async def test_a_proposed_change_is_not_written(two_athletes, model):
     model(tool_call(
             "update_training_cell",
-            {"exercise": "squat", "week": "1", "field": "weight", "value": "105"},
+            {"exercise": "squat", "week": "1", "field": "planned_weight", "value": "105"},
         ), "Please confirm.")
     reply = await chat("Set my squat to 105", athlete=ANNA)
     assert reply.updates[0]["new"] == "105"
@@ -82,6 +82,12 @@ async def test_a_broken_tool_does_not_break_the_chat(two_athletes, model, monkey
     reply = await chat("Show my training sheet", athlete=ANNA)
     assert reply.answer == "It did not work." and reply.sources == []
     assert "secret-internal-address" not in llm.calls[-1][-1].content
+
+
+async def test_a_wrong_tool_input_is_explained_to_the_model(two_athletes, model):
+    llm = model(tool_call("update_training_cell", {"exercise": "squat"}), "Which weight?")
+    await chat("Set my squat", athlete=ANNA)
+    assert "value" in llm.calls[-1][-1].content and "required" in llm.calls[-1][-1].content.lower()
 
 
 async def test_long_chats_are_shortened(two_athletes, model):

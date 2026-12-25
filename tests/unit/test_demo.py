@@ -5,7 +5,7 @@ import pytest
 from src import demo
 from src.config import settings
 from src.tools import sheets
-from src.tools.meet_tracker import get_pr_history
+from src.tools.meet_tracker import get_meet_results
 from src.tools.rpe_logger import get_rpe_history
 from src.training_sheet import parse
 from tests.conftest import as_athlete
@@ -34,7 +34,7 @@ def test_both_athletes_have_their_own_data(demo_mode):
             for tool, args in (
                 (sheets.read_training_sheet, {}),
                 (get_rpe_history, {"days": 7}),
-                (get_pr_history, {}),
+                (get_meet_results, {}),
             )
         )
 

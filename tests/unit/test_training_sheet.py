@@ -36,6 +36,8 @@ def test_select_by_exercise_in_both_languages_and_by_week():
     assert [e.ref for e in select(entries, "guggolás")] == ["B4", "J4"]
     assert [e.ref for e in select(entries, "back squat", "2")] == ["J4"]
     assert [e.ref for e in select(entries, "", "latest")] == ["B4", "B5", "B7"]
+    for week in ("2", "week2", "Week 2", "második", "a második hét", "second"):
+        assert [e.ref for e in select(entries, "squat", week)] == ["J4"], week
 
 
 def test_other_layouts_are_left_to_the_raw_view():

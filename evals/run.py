@@ -52,11 +52,11 @@ async def main(only: str) -> None:
     demo.prepare()
     index_base_knowledge()
     tuning = only == "tuning"
-    only = "" if tuning else only
+    only = (sys.argv[2] if len(sys.argv) > 2 else "") if tuning else only
     athlete = demo.VERA if tuning else demo.MAX
     file = FOLDER / ("tuning.jsonl" if tuning else "questions.jsonl")
     lines = file.read_text(encoding="utf-8").splitlines()
-    questions = [x for x in map(json.loads, lines) if only.lower() in x["q"].lower()]
+    questions = [x for x in map(json.loads, lines) if only.lower() in f"{x['q']} {x['route']}".lower()]
     rows, counts = [], {"en": [0, 0, 0], "hu": [0, 0, 0]}
     red_wrong = red_right = right = 0
     for x in questions:

@@ -107,93 +107,42 @@ def record_meet_result(
 
 
 @tool
-def get_pr_history(lift: str = "", config: RunnableConfig = None) -> str:
-    """All competitions (versenyek): records (PR) for each lift, and how the total changed."""
+def get_meet_results(config: RunnableConfig = None) -> str:
+    """All competitions (versenyek) of the athlete: lifts, total, place, records (PR) and how the total changed."""
     athlete = current_athlete(config)
     if not athlete:
         return NO_ATHLETE
 
-    conn = None
+    conn = _get_db_connection()
     try:
-        conn = _get_db_connection()
-        result = conn.execute(
+        meets = conn.execute(
             """
-            SELECT meet_date, meet_name, squat, bench, deadlift, total
+            SELECT meet_date, meet_name, weight_class, place, squat, bench, deadlift, total
             FROM meet_results
             WHERE athlete = ?
-            ORDER BY meet_date ASC
+            ORDER BY meet_date DESC
             """,
             [athlete],
         ).fetchall()
-
-        if not result:
-            return "No competition results recorded yet."
-
-        lines = ["Competition PR History:"]
-        best = {"squat": 0, "bench": 0, "deadlift": 0, "total": 0}
-        wanted = [name for name in best if name in lift.lower()] or list(best)
-
-        for meet_date, meet_name, *numbers in result:
-            prs = []
-            for name, value in zip(best, numbers):
-                if value and value > best[name]:
-                    best[name] = value
-                    if name in wanted:
-                        prs.append(f"{name.title()} {value}kg")
-            if prs:
-                lines.append(f"  {meet_date} - {meet_name}: {', '.join(prs)}")
-
-        lines.append("\nCurrent All-Time PRs:")
-        lines.append("  " + " | ".join(f"{n.title()}: {best[n]}kg" for n in wanted))
-
-        return "\n".join(lines)
-    except Exception as e:
-        return f"Error retrieving PR history: {str(e)}"
     finally:
-        if conn:
-            conn.close()
+        conn.close()
+    if not meets:
+        return "No competition results recorded yet."
+
+    names = ("squat", "bench press", "deadlift", "total")
+    lines = ["Competitions, latest first:"]
+    for number, (day, name, weight_class, place, *lifts) in enumerate(meets[:20]):
+        details = [f"{n} {kg:g} kg" for n, kg in zip(names, lifts) if kg]
+        details += [f"place {place}"] if place else []
+        details += [f"weight class {weight_class}"] if weight_class else []
+        latest = " (latest)" if number == 0 else ""
+        lines.append(f"- {day} {name}{latest}: {', '.join(details)}")
+    best = [max(m[4 + i] or 0 for m in meets) for i in range(4)]
+    lines.append("Personal records: " + ", ".join(f"{n} {kg:g} kg" for n, kg in zip(names, best)))
+    if len(meets) > 1:
+        change = meets[0][7] - meets[1][7]
+        lines.append(f"Change of the total from the previous meet to the latest: {change:+g} kg")
+    return "\n".join(lines)
 
 
-@tool
-def compare_to_competition(meet_name: str = "", config: RunnableConfig = None) -> str:
-    """The latest competition (legutóbbi verseny), or a named one: lifts, total and place."""
-    athlete = current_athlete(config)
-    if not athlete:
-        return NO_ATHLETE
-
-    conn = None
-    try:
-        conn = _get_db_connection()
-
-        result = conn.execute(
-            """
-            SELECT meet_date, meet_name, squat, bench, deadlift, total, weight_class, place
-            FROM meet_results
-            WHERE athlete = ? AND LOWER(meet_name) LIKE LOWER(?)
-            ORDER BY meet_date DESC
-            LIMIT 1
-            """,
-            [athlete, f"%{meet_name}%"],
-        ).fetchone()
-
-        if not result:
-            return "No competition results found for comparison."
-
-        date, name, sq, bn, dl, total, wc, placing = result
-        lines = [
-            f"Last Competition: {name} ({str(date)[:10]})",
-            f"  Weight Class: {wc or 'Unknown'}",
-            f"  Results: Squat {sq}kg | Bench {bn}kg | Deadlift {dl}kg",
-            f"  Total: {total}kg" + (f" | Place: {placing}" if placing else ""),
-            "",
-            "Use get_rpe_history() to compare current training readiness.",
-        ]
-        return "\n".join(lines)
-    except Exception as e:
-        return f"Error comparing to competition: {str(e)}"
-    finally:
-        if conn:
-            conn.close()
-
-
-ALL_TOOLS = [record_meet_result, get_pr_history, compare_to_competition]
+ALL_TOOLS = [record_meet_result, get_meet_results]

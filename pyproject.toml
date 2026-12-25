@@ -1,33 +1,34 @@
 [project]
 name = "coach-copilot"
-version = "0.2.0"
-description = "AI Powerlifting Coach"
+version = "1.0.0"
+description = "Assistant for powerlifting coaches that shows the sheet rows behind every answer"
 requires-python = ">=3.12"
 
 dependencies = [
+    "chromadb>=0.5.0",
+    "ddgs>=9.10.0",
+    "duckdb>=1.4.3",
+    "google-api-python-client>=2.0.0",
+    "google-auth>=2.0.0",
+    "gspread>=6.0.0",
+    "httpx>=0.27.0",
     "langchain>=0.3.0",
-    "langchain-ollama>=0.3.0",
-    "langchain-google-genai>=2.0.0",
     "langchain-chroma>=0.2.0",
     "langchain-community>=0.3.0",
-    "chromadb>=0.5.0",
-    "nicegui>=2.0.0",
-    "pypdf>=5.0.0",
-    "pydantic-settings>=2.0.0",
-    "youtube-transcript-api>=0.6.0",
-    "gspread>=6.0.0",
-    "google-auth>=2.0.0",
-    "langgraph>=0.2.0",
-    "duckduckgo-search>=6.0.0",
+    "langchain-google-genai>=2.0.0",
+    "langchain-ollama>=0.3.0",
     "langfuse>=2.0.0",
+    "langgraph>=0.2.0",
+    "nicegui>=3.0.0",
+    "pydantic-settings>=2.0.0",
+    "pypdf>=5.0.0",
+    "youtube-transcript-api>=0.6.0",
+]
+
+[dependency-groups]
+dev = [
     "pytest>=8.0.0",
     "pytest-asyncio>=0.24.0",
-    "ddgs>=9.10.0",
-    "instructor>=1.13.0",
-    "openai>=2.14.0",
-    "pydantic-ai>=1.39.0",
-    "google-api-python-client>=2.0.0",
-    "duckdb>=1.4.3",
 ]
 
 [project.scripts]

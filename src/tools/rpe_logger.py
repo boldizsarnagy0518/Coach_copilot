@@ -92,7 +92,12 @@ def log_rpe(
             conn.close()
 
 
-@tool
+class RPEHistoryInput(BaseModel):
+    exercise: str = Field(default="", description="One exercise. Leave empty for all exercises.")
+    days: int = Field(default=7, description="How many days back, 7 for a week")
+
+
+@tool(args_schema=RPEHistoryInput)
 def get_rpe_history(
     exercise: str = "", days: int = 7, config: RunnableConfig = None
 ) -> str:
@@ -121,8 +126,7 @@ def get_rpe_history(
 
         lines = [f"RPE History (last {days} days):"]
         for ts, ex, wt, reps, rpe, notes in result:
-            date_str = ts.strftime("%m/%d") if hasattr(ts, "strftime") else str(ts)[:10]
-            line = f"  {date_str}: {ex.title()} {wt}kg x {reps} @ RPE {rpe}"
+            line = f"  {ts:%Y-%m-%d}: {ex.capitalize()} {wt:g} kg x {reps} @ RPE {rpe:g}"
             if notes:
                 line += f" ({notes})"
             lines.append(line)

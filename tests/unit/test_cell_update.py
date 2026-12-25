@@ -5,7 +5,7 @@ import pytest
 from src.tools.sheets import apply_cell_update, update_training_cell
 from tests.conftest import ANNA, BELA, as_athlete
 
-SQUAT = {"exercise": "squat", "week": "1", "field": "weight", "value": "105"}
+SQUAT = {"exercise": "squat", "week": "1", "field": "planned_weight", "value": "105"}
 
 
 def propose(athlete, **changes):
@@ -46,7 +46,7 @@ def test_change_is_not_written_when_the_cell_changed_meanwhile(two_athletes):
 
 
 def test_an_empty_cell_can_be_filled(two_athletes):
-    update = propose(ANNA, field="actual", value="102.5 kg").artifact["update"]
+    update = propose(ANNA, field="actual_weight", value="102.5 kg").artifact["update"]
     assert (update["cell"], update["old"], update["new"]) == ("G3", "", "102.5")
     apply_cell_update(ANNA, update)
     assert two_athletes[ANNA].sheet1.writes == [("G3", "102.5")]

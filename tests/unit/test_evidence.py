@@ -2,7 +2,8 @@
 
 import pytest
 
-from src.evidence import asked_week, lights, numbers, used_rows
+from src.evidence import lights, numbers, used_rows
+from src.training_sheet import week_in
 
 ROWS = [
     {"ref": "K7", "last_ref": "Q7", "text": "Week 2, Monday, Squat, 4 sets x 5 reps, planned 95 kg, actual 95 kg"},
@@ -40,7 +41,7 @@ def test_an_answer_without_data_is_marked():
      ("3rd week", "3"), ("Mi lesz hétfőn?", ""), ("5 reps on Monday", "")],
 )
 def test_week_in_english_and_hungarian(question, week):
-    assert asked_week(question) == week
+    assert week_in(question) == week
 
 
 def test_only_rows_that_fit_are_shown_as_used():
