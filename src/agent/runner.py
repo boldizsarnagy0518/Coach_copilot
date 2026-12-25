@@ -29,6 +29,11 @@ class Reply:
     updates: list[dict] = field(default_factory=list)  # proposed changes, not written yet
     evidence: list[str] = field(default_factory=list)  # texts that the model has seen
 
+    @property
+    def not_written(self) -> bool:
+        """The model tried to change the sheet, but there is no valid proposal."""
+        return "update_training_cell" in self.tools and not self.updates
+
 
 # Titles for tools whose result is a short text.
 TITLES = {
@@ -84,7 +89,7 @@ async def chat(
     reply = Reply()
     async for event in build_graph().astream(
         {"messages": [*earlier, HumanMessage(user_input)]},
-        config=run_config(athlete, uploads),
+        config=run_config(athlete, uploads, user_input),
         stream_mode="updates",
     ):
         for step, update in event.items():

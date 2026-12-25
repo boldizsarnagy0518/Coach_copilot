@@ -62,6 +62,17 @@ async def test_a_proposed_change_is_not_written(two_athletes, model):
     assert two_athletes[ANNA].sheet1.writes == []
 
 
+async def test_a_forgotten_week_is_taken_from_the_question(two_athletes, model):
+    args = {"exercise": "guggolás", "value": "102,5", "block": "edzésterv"}
+    model(tool_call("update_training_cell", args), "Please confirm.")
+    reply = await chat("Írd be: az 1. heti guggolás 102,5 kg volt", athlete=ANNA)
+    assert reply.updates[0]["cell"] == "G3"
+
+    model(tool_call("update_training_cell", {**args, "exercise": "bench"}), "Done, saved!")
+    reply = await chat("Írd be: a 9. heti fekvenyomás 60 kg volt", athlete=ANNA)
+    assert not reply.updates and reply.not_written
+
+
 async def test_model_cannot_reach_another_athlete(two_athletes, model):
     model(tool_call("read_training_sheet", {"athlete": "Bela Training", "block": "Bela Training"}), "ok")
     reply = await chat("Show Bela's sheet", athlete=ANNA)

@@ -348,12 +348,15 @@ class Conversation:
             "rows": used_rows(question, reply.sources),
             "other": [s for s in reply.sources if s["kind"] != "sheet"],
             "lights": [asdict(light) for light in checked],
+            "not_written": reply.not_written,
         }
 
     def draw_answer(self, question: str, message: dict, updates: list[dict] = (), seconds: float = 0) -> None:
         ui.markdown(safe_markdown(message["content"])).classes("answer")
         for update in updates:
             self.draw_change(update)
+        if message.get("not_written"):
+            ui.label("Nothing is written. Name the exercise, the week and the new value.").classes("banner")
         if message.get("lights"):
             names = {True: "white", False: "red", None: "off"}
             words = {True: "passed", False: "failed", None: "not checked"}

@@ -160,7 +160,8 @@ def update_training_cell(
     if value[:1] in tuple("=+-@"):
         return "Error: formulas are not accepted. Nothing was written.", None
 
-    week = week or week_in(block)
+    # Small models sometimes forget the week. Then the question decides.
+    week = week or week_in(block) or week_in(config["configurable"].get("question", ""))
     title, grid = load_grid(spreadsheet, block)
     found = select(parse(grid), exercise, week)
     if day and len(found) > 1:
