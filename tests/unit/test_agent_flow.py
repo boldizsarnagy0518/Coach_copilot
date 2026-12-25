@@ -67,6 +67,24 @@ async def test_model_cannot_reach_another_athlete(two_athletes, model):
     assert "202" not in reply.evidence[0]
 
 
+@pytest.mark.parametrize("first", ['Read_training_sheet("squat")', "You squatted about 100 kg."])
+async def test_an_answer_without_a_source_is_asked_again_once(two_athletes, model, first):
+    llm = model(first, tool_call("read_training_sheet"), "You squatted 101 kg.")
+    reply = await chat("How much did I squat?", athlete=ANNA)
+    assert reply.answer == "You squatted 101 kg." and reply.tools == ["read_training_sheet"]
+    assert len(llm.calls) == 3
+
+    llm = model(first, "The files do not say it.")
+    assert (await chat("How much did I squat?", athlete=ANNA)).answer == "The files do not say it."
+    assert len(llm.calls) == 2
+
+
+async def test_a_greeting_needs_no_source(two_athletes, model):
+    llm = model("Hello!")
+    assert (await chat("Hi coach!", athlete=ANNA)).answer == "Hello!"
+    assert len(llm.calls) == 1
+
+
 async def test_tool_loop_stops_and_still_answers(two_athletes, model):
     llm = model(*[tool_call("list_training_sheets", id=str(i)) for i in range(4)], "Done.")
     assert (await chat("Show my training sheet", athlete=ANNA)).answer == "Done."
@@ -91,7 +109,7 @@ async def test_a_wrong_tool_input_is_explained_to_the_model(two_athletes, model)
 
 
 async def test_long_chats_are_shortened(two_athletes, model):
-    llm = model("ok")
+    llm = model("ok", "ok")
     old = [("human", f"q{i}") if i % 2 == 0 else ("ai", f"a{i}") for i in range(40)]
     await chat("Now?", athlete=ANNA, chat_history=old)
     asked = llm.calls[0][1:]

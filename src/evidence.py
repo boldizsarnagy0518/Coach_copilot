@@ -10,7 +10,7 @@ from dataclasses import dataclass
 
 from src.training_sheet import LIFTS, plain, week_in
 
-# Messages with only these words need no check.
+# Messages with only these words need no source.
 GREETING = set(
     """hi hey hello there coach greetings good morning afternoon evening night thanks thank you
     thx very much bye goodbye ok okay great cool
@@ -24,6 +24,10 @@ class Light:
     name: str
     passed: bool | None  # None: nothing to check
     text: str
+
+
+def is_greeting(text: str) -> bool:
+    return set(re.findall(r"[a-z]+", plain(text))) <= GREETING
 
 
 def asked_lifts(question: str) -> list[tuple[str, ...]]:
@@ -55,7 +59,7 @@ def numbers(text: str) -> list[str]:
 
 
 def lights(question: str, answer: str, sources: list[dict], evidence: list[str]) -> list[Light]:
-    if not sources and set(re.findall(r"[a-z]+", plain(question))) <= GREETING:
+    if not sources and is_greeting(question):
         return []
     if sources:
         source = Light("Source", True, "The answer is based on the data below.")
