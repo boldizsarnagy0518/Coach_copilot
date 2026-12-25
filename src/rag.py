@@ -114,7 +114,7 @@ def index_base_knowledge() -> int:
     return added
 
 
-def search(query: str, store: Chroma | None = None, k: int = 4) -> list[tuple[Document, float]]:
+def search(query: str, store: Chroma | None = None, k: int = 3) -> list[tuple[Document, float]]:
     """Best passages with their similarity (1 = same meaning)."""
     store = store or get_base_vectorstore()
     return [(doc, 1 - distance) for doc, distance in store.similarity_search_with_score(query, k=k)]

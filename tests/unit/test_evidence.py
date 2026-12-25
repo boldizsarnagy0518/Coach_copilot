@@ -2,7 +2,7 @@
 
 import pytest
 
-from src.evidence import lights, numbers, used_rows
+from src.evidence import is_question, lights, numbers, used_rows
 from src.training_sheet import week_in
 
 ROWS = [
@@ -56,3 +56,10 @@ def test_numbers_ignore_list_numbering_and_sheet_names():
 def test_only_a_greeting_has_no_lights():
     assert lights("Szia, jó reggelt!", "Szia!", [], []) == []
     assert lights("How do I brace?", "Breathe in.", [], [])[0].passed is False
+
+
+def test_questions_with_and_without_a_question_mark():
+    for text in ("How deep should I squat", "Milyen mélyre guggoljak", "And the bench?"):
+        assert is_question(text), text
+    for text in ("Thanks, that helps", "Köszi, holnap jövök", "Log squat 100 kg x 5 at RPE 8"):
+        assert not is_question(text), text

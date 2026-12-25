@@ -2,23 +2,18 @@
 
 from datetime import date
 
-from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode
 from langgraph.prebuilt.tool_node import ToolInvocationError
 
-from src.evidence import is_greeting
+from src.evidence import is_question
 from src.llm import get_llm
 from src.prompts import SYSTEM_PROMPT
 from src.tools import ALL_TOOLS, available_tools
 from src.utils.logger import agent_logger
 
 MAX_TOOL_CALLS = 4
-REMINDER = (
-    "You did not call a tool. Call the tool that has the answer now, for example search_knowledge. "
-    "Only if the message is not a question, reply with one short sentence."
-)
-
 
 def calls_this_turn(messages: list) -> int:
     count = 0
@@ -39,10 +34,11 @@ def agent(state: MessagesState) -> dict:
     messages = [system, *state["messages"]]
     text = next(m.content for m in reversed(messages) if isinstance(m, HumanMessage))
     response = llm.invoke(messages)
-    if not response.tool_calls and not calls_this_turn(messages) and not is_greeting(text):
-        # Small models sometimes answer from memory, or write the call as text. Ask once more.
-        agent_logger.info("No tool was called. Asking once more.")
-        response = llm.invoke([*messages, HumanMessage(REMINDER)])
+    if not response.tool_calls and not calls_this_turn(messages) and is_question(text):
+        # Small models sometimes answer from memory, or write the call as text.
+        # The coach's files come first, so the app starts the search itself.
+        search = {"name": "search_knowledge", "args": {"query": text}, "id": "search"}
+        response = AIMessage("", tool_calls=[search])
     if response.tool_calls:
         agent_logger.info(f"Tools: {[t['name'] for t in response.tool_calls]}")
     return {"messages": [response]}

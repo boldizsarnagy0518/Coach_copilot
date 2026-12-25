@@ -6,6 +6,7 @@ from http.server import BaseHTTPRequestHandler
 from socketserver import ThreadingTCPServer
 
 import pytest
+from langchain_core.documents import Document
 from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 
 from src.agent import graph
@@ -67,22 +68,24 @@ async def test_model_cannot_reach_another_athlete(two_athletes, model):
     assert "202" not in reply.evidence[0]
 
 
-@pytest.mark.parametrize("first", ['Read_training_sheet("squat")', "You squatted about 100 kg."])
-async def test_an_answer_without_a_source_is_asked_again_once(two_athletes, model, first):
-    llm = model(first, tool_call("read_training_sheet"), "You squatted 101 kg.")
-    reply = await chat("How much did I squat?", athlete=ANNA)
-    assert reply.answer == "You squatted 101 kg." and reply.tools == ["read_training_sheet"]
-    assert len(llm.calls) == 3
+@pytest.mark.parametrize("first", ['Search_knowledge("depth")', "Just go lower."])
+async def test_a_question_without_a_tool_call_is_searched_in_the_files(
+    two_athletes, model, monkeypatch, first
+):
+    passage = Document("Hip crease below the knee.", metadata={"source": "Depth video"})
+    monkeypatch.setattr("src.tools.knowledge.search", lambda query, *_: [(passage, 0.8)])
+    llm = model(first, "The hip crease has to be below the knee.")
+    reply = await chat("How deep should I squat?", athlete=ANNA)
+    assert reply.answer.startswith("The hip crease")
+    assert reply.sources[0]["title"] == "Depth video"
+    assert "Hip crease below" in llm.calls[-1][-1].content
+    assert not any(first in str(m.content) for m in llm.calls[-1])
 
-    llm = model(first, "The files do not say it.")
-    assert (await chat("How much did I squat?", athlete=ANNA)).answer == "The files do not say it."
-    assert len(llm.calls) == 2
 
-
-async def test_a_greeting_needs_no_source(two_athletes, model):
-    llm = model("Hello!")
-    assert (await chat("Hi coach!", athlete=ANNA)).answer == "Hello!"
-    assert len(llm.calls) == 1
+async def test_small_talk_is_not_searched(two_athletes, model):
+    llm = model("See you!")
+    reply = await chat("Thanks, I will train tomorrow", athlete=ANNA)
+    assert reply.answer == "See you!" and not reply.tools and len(llm.calls) == 1
 
 
 async def test_tool_loop_stops_and_still_answers(two_athletes, model):
@@ -109,9 +112,9 @@ async def test_a_wrong_tool_input_is_explained_to_the_model(two_athletes, model)
 
 
 async def test_long_chats_are_shortened(two_athletes, model):
-    llm = model("ok", "ok")
+    llm = model("ok")
     old = [("human", f"q{i}") if i % 2 == 0 else ("ai", f"a{i}") for i in range(40)]
-    await chat("Now?", athlete=ANNA, chat_history=old)
+    await chat("Now", athlete=ANNA, chat_history=old)
     asked = llm.calls[0][1:]
     assert len(asked) == HISTORY + 1 and isinstance(asked[0], HumanMessage)
 

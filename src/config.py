@@ -12,7 +12,7 @@ class Settings(BaseSettings):
 
     llm_provider: Literal["ollama", "gemini"] = "ollama"
 
-    ollama_base_url: str = "http://localhost:11434"
+    ollama_base_url: str = "http://127.0.0.1:11434"  # "localhost" is 2 s slower on Windows
     ollama_model: str = "qwen2.5:3b"
 
     gemini_api_key: str | None = None

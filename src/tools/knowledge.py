@@ -20,7 +20,7 @@ def search_knowledge(query: str, config: RunnableConfig = None) -> tuple[str, di
     uploads = config["configurable"].get("uploads")
     found = search(query)
     if uploads:
-        found = sorted([*search(query, uploads), *found], key=lambda x: -x[1])[:4]
+        found = sorted([*search(query, uploads), *found], key=lambda x: -x[1])[:3]
     if not found:
         return "No passage found. Say that the user's files have no answer to this.", None
 
