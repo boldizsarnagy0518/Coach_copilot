@@ -53,6 +53,9 @@ def model_problem() -> str:
     return f"A model is missing. Run this and reload the page:\n{commands}"
 
 
+MAX_ANSWER = 350  # tokens. A small model can repeat itself without end.
+
+
 @cache
 def _gemini(model: str, key: str):
     return ChatGoogleGenerativeAI(
@@ -65,7 +68,12 @@ def _ollama(model: str, url: str):
     # Kept, because a new client costs about two seconds on Windows. The default
     # context of Ollama is too small for the tool list plus a training sheet.
     return ChatOllama(
-        model=model, base_url=url, temperature=0, num_ctx=8192, callbacks=_callbacks()
+        model=model,
+        base_url=url,
+        temperature=0,
+        num_ctx=8192,
+        num_predict=MAX_ANSWER,
+        callbacks=_callbacks(),
     )
 
 

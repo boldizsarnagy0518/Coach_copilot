@@ -7,7 +7,7 @@ from socketserver import ThreadingTCPServer
 
 import pytest
 from langchain_core.documents import Document
-from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
+from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 
 from src.agent import graph
 from src.agent.runner import HISTORY, chat
@@ -91,6 +91,11 @@ async def test_a_question_without_a_tool_call_is_searched_in_the_files(
     assert reply.sources[0]["title"] == "Depth video"
     assert "Hip crease below" in llm.calls[-1][-1].content
     assert not any(first in str(m.content) for m in llm.calls[-1])
+
+
+async def test_an_answer_that_was_cut_says_so(two_athletes, model):
+    model(AIMessage("The same again, the same", response_metadata={"done_reason": "length"}))
+    assert (await chat("Tell me something", athlete=ANNA)).answer.endswith("(This answer was cut.)")
 
 
 async def test_small_talk_is_not_searched(two_athletes, model):

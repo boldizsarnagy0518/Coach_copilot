@@ -98,6 +98,8 @@ async def chat(
                     read_tool_message(message, reply)
                 elif not message.tool_calls:
                     reply.answer = text_of(message.content)
+                    if message.response_metadata.get("done_reason") == "length":
+                        reply.answer += " … (This answer was cut.)"
             if on_step:
                 on_step(step)
     return reply
