@@ -138,7 +138,9 @@ def get_meet_results(config: RunnableConfig = None) -> str:
         latest = " (latest)" if number == 0 else ""
         lines.append(f"- {day} {name}{latest}: {', '.join(details)}")
     best = [max(m[4 + i] or 0 for m in meets) for i in range(4)]
-    lines.append("Personal records: " + ", ".join(f"{n} {kg:g} kg" for n, kg in zip(names, best)))
+    # Both languages, because the small model mixes up the lifts in Hungarian answers.
+    both = ("squat (guggolás)", "bench press (fekvenyomás)", "deadlift (felhúzás)", "total (összetett)")
+    lines.append("Personal records: " + ", ".join(f"{n} {kg:g} kg" for n, kg in zip(both, best)))
     if len(meets) > 1:
         change = meets[0][7] - meets[1][7]
         lines.append(f"Change of the total from the previous meet to the latest: {change:+g} kg")

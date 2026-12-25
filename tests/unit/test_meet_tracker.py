@@ -38,5 +38,6 @@ def test_results_records_and_change():
     out = get_meet_results.invoke({}, config=ME)
     assert out.index("New Meet (latest)") < out.index("Old Meet")
     assert "place 3" in out and "weight class 83kg" in out
-    assert "Personal records: squat 210 kg, bench press 140 kg, deadlift 250 kg, total 595 kg" in out
+    assert "squat (guggolás) 210 kg, bench press (fekvenyomás) 140 kg" in out
+    assert "deadlift (felhúzás) 250 kg, total (összetett) 595 kg" in out
     assert "to the latest: +15 kg" in out
