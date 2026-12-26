@@ -4,20 +4,34 @@ import duckdb
 import pytest
 
 from src.config import settings
-from src.tools.rpe_logger import get_rpe_history, log_rpe
+from src.tools.rpe_logger import get_rpe_history, log_rpe, save_set
 from tests.conftest import ANNA, as_athlete
+from tests.fakes import propose
 
 pytestmark = pytest.mark.usefixtures("two_athletes")
 ME = as_athlete(ANNA)
 
 
-def test_log_and_read_back():
-    out = log_rpe.invoke(
-        {"exercise": "Squat", "weight": 140, "reps": 5, "rpe": 8, "notes": "felt good"}, config=ME
-    )
-    assert "140.0kg x 5 @ RPE 8.0" in out
+SET = {"exercise": "Squat", "weight": 140, "reps": 5, "rpe": 8, "notes": "felt good"}
+
+
+def test_the_tool_only_proposes_a_set():
+    message = propose(log_rpe, SET, ME)
+    assert "Squat 140 kg x 5 @ RPE 8" in message.content and "NOT saved" in message.content
+    assert message.artifact["update"] == {"kind": "rpe", **SET, "exercise": "squat"}
+    assert "No RPE logs found" in get_rpe_history.invoke({"days": 7}, config=ME)
+
+
+def test_a_confirmed_set_is_saved_and_read_back():
+    out = save_set(ANNA, propose(log_rpe, SET, ME).artifact["update"])
+    assert out.startswith("Saved: Squat 140 kg x 5 @ RPE 8") and "8 (1 set)" in out
     history = get_rpe_history.invoke({"exercise": "squat", "days": 7}, config=ME)
     assert "Squat 140 kg x 5 @ RPE 8 (felt good)" in history
+
+
+def test_nothing_is_saved_without_an_athlete():
+    update = propose(log_rpe, SET, ME).artifact["update"]
+    assert "no athlete is logged in" in save_set("", update).lower()
 
 
 def test_rpe_above_ten_is_rejected():

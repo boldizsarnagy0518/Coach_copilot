@@ -198,7 +198,7 @@ def update_training_cell(
         f"Proposed change in {title} {cell} ({label}): {old or 'empty'} -> {value}. "
         "It is NOT written yet. Tell the user to press 'Write to the sheet'.",
         {
-            "update": {"sheet": title, "cell": cell, "label": label, "old": old, "new": value},
+            "update": {"kind": "sheet", "sheet": title, "cell": cell, "label": label, "old": old, "new": value},
             "sources": [
                 {"kind": "sheet", "sheet": title, "lines": [{"ref": entry.ref, "text": entry.text()}]}
             ],

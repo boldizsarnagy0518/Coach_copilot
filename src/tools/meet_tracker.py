@@ -1,5 +1,7 @@
 """Meet results tracker with DuckDB persistence."""
 
+from datetime import date
+
 import duckdb
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
@@ -46,7 +48,16 @@ class MeetResultInput(BaseModel):
     notes: str = Field(default="", description="Optional notes")
 
 
-@tool(args_schema=MeetResultInput)
+def meet_text(entry: dict) -> tuple[str, str]:
+    """(which meet, the lifts and the total)"""
+    place = f"place {entry['place']}" if entry["place"] > 0 else ""
+    meet = ", ".join(p for p in (entry["name"], entry["date"], entry["weight_class"], place) if p)
+    total = entry["squat"] + entry["bench"] + entry["deadlift"]
+    lifts = f"squat {entry['squat']:g}, bench press {entry['bench']:g}, deadlift {entry['deadlift']:g}"
+    return meet, f"{lifts}, total {total:g} kg"
+
+
+@tool(args_schema=MeetResultInput, response_format="content_and_artifact")
 def record_meet_result(
     meet_name: str,
     meet_date: str,
@@ -57,18 +68,39 @@ def record_meet_result(
     placing: int = 0,
     notes: str = "",
     config: RunnableConfig = None,
-) -> str:
-    """Record a competition/meet result."""
-    athlete = current_athlete(config)
+) -> tuple[str, dict | None]:
+    """Record a competition/meet result. The user has to confirm it before it is saved."""
+    if not current_athlete(config):
+        return NO_ATHLETE, None
+    try:
+        day = date.fromisoformat(meet_date.strip())
+    except ValueError:
+        return "Error: the date has to look like 2026-05-31. Nothing was saved.", None
+    entry = {
+        "name": meet_name,
+        "date": day.isoformat(),
+        "weight_class": weight_class,
+        "squat": squat,
+        "bench": bench,
+        "deadlift": deadlift,
+        "place": placing,
+        "notes": notes,
+    }
+    return (
+        f"Proposed meet result: {': '.join(meet_text(entry))}. "
+        "It is NOT saved yet. Tell the user to press 'Write to the log'.",
+        {"update": {"kind": "meet", **entry}},
+    )
+
+
+def save_meet_result(athlete: str, entry: dict) -> str:
+    """Save a proposed result. Only the confirm button of the interface calls this."""
     if not athlete:
         return NO_ATHLETE
-
-    conn = None
+    total = entry["squat"] + entry["bench"] + entry["deadlift"]
+    conn = _get_db_connection()
     try:
-        total = squat + bench + deadlift
-
-        conn = _get_db_connection()
-        previous_best = conn.execute(
+        best = conn.execute(
             "SELECT MAX(total) FROM meet_results WHERE athlete = ?", [athlete]
         ).fetchone()[0]
         conn.execute(
@@ -77,33 +109,17 @@ def record_meet_result(
             (athlete, meet_date, meet_name, weight_class, squat, bench, deadlift, total, place, notes)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            [athlete, meet_date, meet_name, weight_class, squat, bench, deadlift, total, placing, notes],
+            [athlete, entry["date"], entry["name"], entry["weight_class"], entry["squat"], entry["bench"],
+             entry["deadlift"], total, entry["place"], entry["notes"]],
         )
-
-        result_msg = (
-            f"Recorded: {meet_name} ({meet_date})\n"
-            f"  Squat: {squat}kg | Bench: {bench}kg | Deadlift: {deadlift}kg\n"
-            f"  Total: {total}kg"
-        )
-
-        if weight_class:
-            result_msg += f" @ {weight_class}"
-        if placing > 0:
-            result_msg += f" | Placing: {placing}"
-
-        if previous_best:
-            diff = total - previous_best
-            if diff > 0:
-                result_msg += f"\nPR! +{diff}kg over previous best"
-            elif diff < 0:
-                result_msg += f"\n{abs(diff)}kg below previous best"
-
-        return result_msg
-    except Exception as e:
-        return f"Error recording meet result: {str(e)}"
     finally:
-        if conn:
-            conn.close()
+        conn.close()
+    text = f"Saved: {': '.join(meet_text(entry))}."
+    if best and total > best:
+        text += f" A new best total: +{total - best:g} kg."
+    elif best and total < best:
+        text += f" This is {best - total:g} kg below the best total."
+    return text
 
 
 @tool
