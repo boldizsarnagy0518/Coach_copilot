@@ -207,21 +207,6 @@ async def test_the_model_cannot_guess_a_value_outside_the_chart(two_athletes, mo
     assert reply.sources[0]["title"] == "Calculator"
 
 
-async def test_an_rpe_that_the_user_never_wrote_is_dropped(two_athletes, model):
-    model(tool_call("calculate_e1rm", {"weight": 80, "reps": 8, "rpe": 8}), "")
-    assert "Epley" in (await chat("What is my max if I did 80 kg for eight?", athlete=ANNA)).answer
-
-    llm = model(tool_call("calculate_training_weight", {"max_weight": 200, "reps": 5, "rpe": 8}))
-    reply = await chat("What weight for 5 reps if my max is 200 kg?", athlete=ANNA)
-    assert reply.answer.startswith("The RPE is missing") and len(llm.calls) == 1
-
-
-async def test_an_rpe_from_earlier_in_the_chat_counts(two_athletes, model):
-    model(WEIGHT, "")
-    earlier = [("human", "What weight for 3 reps at RPE 7.5 if my max is 200 kg?"), ("ai", "170 kg.")]
-    assert "159.8 kg" in (await chat("And for 5 reps?", athlete=ANNA, chat_history=earlier)).answer
-
-
 async def test_a_forgotten_rpe_is_asked_from_the_model_again(two_athletes, model):
     forgotten = tool_call("calculate_e1rm", {"weight": 100, "reps": 5})
     llm = model(forgotten, tool_call("calculate_e1rm", {"weight": 100, "reps": 5, "rpe": 7.5}), "")

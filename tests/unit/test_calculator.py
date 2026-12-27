@@ -4,6 +4,7 @@ import pytest
 
 from src.tools.calculators import (
     calculate_e1rm,
+    calculate_e1rm_with_rpe,
     calculate_ipf_gl,
     calculate_plates,
     calculate_training_weight,
@@ -74,7 +75,7 @@ def test_every_chart_cell():
     for rpe, reps, percent in cells:
         text = calculate_training_weight.invoke({"max_weight": 100, "reps": int(reps), "rpe": float(rpe)})
         assert f"is {percent}% of 1RM" in text and f"exactly {percent} kg" in text
-        assert "E1RM: 100.0 kg" in calculate_e1rm.invoke({"weight": float(percent), "reps": int(reps), "rpe": float(rpe)})
+        assert "E1RM: 100.0 kg" in calculate_e1rm_with_rpe.invoke({"weight": float(percent), "reps": int(reps), "rpe": float(rpe)})
 
 
 def test_training_weight_shows_percent_exact_and_rounded_weight():
@@ -89,18 +90,18 @@ def test_a_weight_in_the_middle_is_rounded_up():
 
 
 def test_e1rm_names_its_method():
-    with_rpe = calculate_e1rm.invoke({"weight": 100, "reps": 5, "rpe": 7.5})
+    with_rpe = calculate_e1rm_with_rpe.invoke({"weight": 100, "reps": 5, "rpe": 7.5})
     assert "125.2 kg" in with_rpe and "RPE chart" in with_rpe and "RPE-táblázat" in with_rpe and "Epley" not in with_rpe
-    without = calculate_e1rm.invoke({"weight": 100, "reps": 5})
-    assert without.splitlines()[0] == "E1RM: 116.7 kg (Epley formula: 100.0 * (1 + 5/30))"
-    assert "116.7 kg az Epley-képlet" in without
+    for tool in (calculate_e1rm, calculate_e1rm_with_rpe):
+        text = tool.invoke({"weight": 100, "reps": 5})
+        assert text == "E1RM: 116.7 kg (Epley formula: 100.0 * (1 + 5/30))"
 
 
 @pytest.mark.parametrize("reps, rpe", [(5, 7.3), (5, 3), (5, 3.5), (5, 10.5), (13, 8), (0, 8)])
 def test_outside_the_chart_is_an_error(reps, rpe):
     for text in (
         calculate_training_weight.invoke({"max_weight": 200, "reps": reps, "rpe": rpe}),
-        calculate_e1rm.invoke({"weight": 100, "reps": reps, "rpe": rpe}),
+        calculate_e1rm_with_rpe.invoke({"weight": 100, "reps": reps, "rpe": rpe}),
     ):
         assert text.startswith("Error") and "4 to 10 in steps of 0.5" in text and "1 to 12" in text
         assert "4 és 10 közötti" in text and "1-12 ismétlés" in text

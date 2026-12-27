@@ -56,11 +56,11 @@ More details are in [Architecture.md](Architecture.md).
 | | Right tool | Right tool and right answer |
 | --- | --- | --- |
 | First run, questions the app had never seen | 29 of 32 | **24 of 32** |
-| Current code | 30 of 32 | 27 of 32 |
+| Current code | 29-30 of 32 | 26-27 of 32 (two runs) |
 
-The second row is a little optimistic. Faults from earlier runs were fixed, the questions were no longer new, and an RPE entry now counts as right when the proposed set is right. In this run English had 15 of 16 right and Hungarian 12 of 16. All three Hungarian technique questions failed. "Right" means that the expected facts are in the answer. The wording can still be bad.
+The second row is a little optimistic. Faults from earlier runs were fixed, the questions were no longer new, and an RPE entry now counts as right when the proposed set is right. In these runs English had 15 of 16 right and Hungarian 11-12 of 16. All three Hungarian technique questions failed. "Right" means that the expected facts are in the answer. The wording can still be bad.
 
-All answers are published unedited, with the failures: [first run](evals/RESULTS-first-run.md), [current code](evals/RESULTS.md). [How it was measured](evals/README.md).
+The answers are published unedited, with the failures: [first run](evals/RESULTS-first-run.md), [current code, one of the two runs](evals/RESULTS.md). [How it was measured](evals/README.md).
 
 ## Use it with your own data
 
@@ -117,9 +117,10 @@ evals/                 # Questions and measurement
 ## Known limits
 
 - **The small model makes mistakes.** It can choose the wrong tool, use the wrong passage or mix up numbers. Its Hungarian is often clumsy and sometimes makes no sense.
-- **The line under an answer is not a verdict.** It says that data was read and that the numbers exist in it. In the last run all five wrong answers used real data, and none of them had an unknown number. Read the marked cells before you act on an answer.
+- **The line under an answer is not a verdict.** It says that data was read and that the numbers exist in it. In the published run all five wrong answers used real data, and none of them had an unknown number. Read the marked cells before you act on an answer.
+- **The calculator handles one weight per question,** and it can fail on short follow-up questions.
 - **Search was measured with seven short passages.** I do not know yet how good it is with a large library. For a Hungarian question the embedding model prefers Hungarian files, even when an English file has the answer. A multilingual embedding model would probably help. I have not tried one.
-- **An answer takes about 17 seconds** (median of the last run, Intel i5-1335U laptop, no GPU, 16 GB memory), and up to a minute with many rows.
+- **An answer takes about 17 seconds** (median of the published run, Intel i5-1335U laptop, no GPU, 16 GB memory), and up to a minute with many rows.
 - **The model sometimes says that something is saved although it proposed nothing.** Then there is no confirm card, and the app adds "Nothing is written".
 - **Saved RPE entries and meet results cannot be changed or deleted** in the app.
 - **Anyone with a PIN sees one athlete.** There is no separate coach account for all athletes.

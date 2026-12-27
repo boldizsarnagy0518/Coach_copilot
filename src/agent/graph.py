@@ -9,9 +9,9 @@ from langgraph.prebuilt.tool_node import ToolInvocationError
 
 from src.evidence import is_hungarian, is_question, is_write_request
 from src.llm import get_llm
-from src.prompts import SYSTEM_PROMPT
+from src.prompts import RPE_CHART_PROMPT, SYSTEM_PROMPT
 from src.tools import ALL_TOOLS, available_tools
-from src.tools.calculators import IN_HUNGARIAN
+from src.tools.calculators import IN_HUNGARIAN, RPE_CHART_TOOLS
 from src.training_sheet import week_in
 from src.utils.logger import agent_logger
 
@@ -28,7 +28,7 @@ def calls_this_turn(messages: list) -> int:
 
 
 def estimate(message, question: str) -> str:
-    """The calculator's own sentence, if the last step was an estimate.
+    """The calculator's own sentence, if the last step used the RPE chart.
 
     A small model leaves out the method, or guesses a weight when the chart has none.
     """
@@ -40,10 +40,12 @@ def estimate(message, question: str) -> str:
 def agent(state: MessagesState) -> dict:
     """Call a tool or write the answer."""
     llm = get_llm()
+    # The model hears about the RPE chart only after the user wrote "RPE". It disturbed other questions.
+    rpe_chart = any("rpe" in m.content.lower() for m in state["messages"] if isinstance(m, HumanMessage))
     if calls_this_turn(state["messages"]) < MAX_TOOL_CALLS:
-        llm = llm.bind_tools(available_tools())
+        llm = llm.bind_tools(available_tools(rpe_chart))
     # The start of the prompt is the same all day, so Ollama can reuse it.
-    system = SystemMessage(f"{SYSTEM_PROMPT}\nToday is {date.today():%A, %Y-%m-%d}.")
+    system = SystemMessage(f"{RPE_CHART_PROMPT if rpe_chart else SYSTEM_PROMPT}\nToday is {date.today():%A, %Y-%m-%d}.")
     messages = [system, *state["messages"]]
     text = next(m.content for m in reversed(messages) if isinstance(m, HumanMessage))
     ready = estimate(messages[-1], text)
@@ -65,10 +67,6 @@ def agent(state: MessagesState) -> dict:
         # Without the earlier messages there is nothing to copy.
         again = llm.invoke([system, HumanMessage(text)])
         response = again if again.tool_calls else response
-    if "rpe" not in " ".join(m.content for m in messages if isinstance(m, HumanMessage)).lower():
-        for call in response.tool_calls:
-            if "rpe" in call["args"]:
-                call["args"]["rpe"] = None  # invented by the model
     if response.tool_calls:
         agent_logger.info(f"Tools: {[t['name'] for t in response.tool_calls]}")
     return {"messages": [response]}
@@ -85,7 +83,7 @@ def tool_error(error: Exception) -> str:
 def build_graph():
     graph = StateGraph(MessagesState)
     graph.add_node("agent", agent)
-    graph.add_node("tools", ToolNode(ALL_TOOLS, handle_tool_errors=tool_error))
+    graph.add_node("tools", ToolNode([*ALL_TOOLS, *RPE_CHART_TOOLS], handle_tool_errors=tool_error))
     graph.add_edge(START, "agent")
     graph.add_conditional_edges(
         "agent", lambda s: "tools" if s["messages"][-1].tool_calls else END, ["tools", END]
