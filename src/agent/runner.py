@@ -8,6 +8,7 @@ from langchain_core.messages import AIMessage, HumanMessage, ToolMessage
 from src.agent.graph import build_graph
 from src.athlete import run_config
 from src.evidence import is_write_request
+from src.tools.calculators import IN_HUNGARIAN
 
 
 HISTORY = 10  # earlier messages that the model sees
@@ -54,6 +55,7 @@ TITLES = {
     "get_rpe_history": "RPE log",
     "get_meet_results": "Meet results",
     "calculate_e1rm": "Calculator",
+    "calculate_training_weight": "Calculator",
     "calculate_ipf_gl": "Calculator",
     "calculate_plates": "Calculator",
     "competition_countdown": "Calculator",
@@ -68,7 +70,7 @@ def read_tool_message(message: ToolMessage, reply: Reply) -> None:
     artifact = message.artifact or {}
     if "update" in artifact and artifact["update"] not in reply.updates:
         reply.updates.append(artifact["update"])
-    failed = message.status == "error" or message.content.startswith("Error")
+    failed = message.status == "error" or message.content.startswith("Error") and IN_HUNGARIAN not in message.content
     sources = artifact.get("sources", [])
     if not sources and not failed and message.name in TITLES:
         sources = [{"kind": "tool", "title": TITLES[message.name], "text": message.content}]

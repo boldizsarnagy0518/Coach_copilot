@@ -2,7 +2,7 @@
 
 import pytest
 
-from src.evidence import is_question, is_write_request, numbers, source_line, used_rows
+from src.evidence import is_hungarian, is_question, is_write_request, numbers, source_line, used_rows
 from src.training_sheet import week_in
 
 ROWS = [
@@ -100,3 +100,10 @@ def test_requests_to_write_in_english_and_hungarian():
         assert is_write_request(text), text
     for text in ("Show my RPE log", "What is my best set?", "Mutasd az RPE naplómat", "Mit írt az edző?", "Thanks!"):
         assert not is_write_request(text), text
+
+
+def test_the_language_of_a_question():
+    for text in ("Mennyi a becsült maximumom?", "mekkora suly kell 5 ismetlesre", "És RPE 8-nál?"):
+        assert is_hungarian(text), text
+    for text in ("Estimate my max from 100 kg x 5", "What weight for a triple at RPE 8?", "And at RPE 8?"):
+        assert not is_hungarian(text), text

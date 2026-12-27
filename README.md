@@ -34,6 +34,7 @@ Without Ollama you can still open the demo and look at the training block. The a
 - **Writes only after you confirm.** The same card shows a sheet change (old and new value), an RPE entry or a meet result before it is saved.
 - **Keeps athletes apart.** The server gives the logged-in athlete to every tool. The model cannot see or choose the athlete.
 - **Keeps an RPE log and meet results** in a local DuckDB file, and calculates estimated maxes, IPF GL points and plates.
+- **Knows the RPE chart that I use as a coach.** It gives a training weight from a max, reps and RPE, or a max from a set with an RPE. The result is an estimate, not a rule.
 - **Searches your own video transcripts, notes and rulebooks**, and shows the passage and the time in the video.
 
 ![An answer about filming the squat, with the passage and the time in the video](docs/demo-video.jpg)

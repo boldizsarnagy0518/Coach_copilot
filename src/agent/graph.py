@@ -7,10 +7,11 @@ from langgraph.graph import END, START, MessagesState, StateGraph
 from langgraph.prebuilt import ToolNode
 from langgraph.prebuilt.tool_node import ToolInvocationError
 
-from src.evidence import is_question, is_write_request
+from src.evidence import is_hungarian, is_question, is_write_request
 from src.llm import get_llm
 from src.prompts import SYSTEM_PROMPT
 from src.tools import ALL_TOOLS, available_tools
+from src.tools.calculators import IN_HUNGARIAN
 from src.training_sheet import week_in
 from src.utils.logger import agent_logger
 
@@ -26,6 +27,16 @@ def calls_this_turn(messages: list) -> int:
     return count
 
 
+def estimate(message, question: str) -> str:
+    """The calculator's own sentence, if the last step was an estimate.
+
+    A small model leaves out the method, or guesses a weight when the chart has none.
+    """
+    if not isinstance(message, ToolMessage) or IN_HUNGARIAN not in message.content:
+        return ""
+    return message.content.removeprefix("Error: ").split(IN_HUNGARIAN)[is_hungarian(question)]
+
+
 def agent(state: MessagesState) -> dict:
     """Call a tool or write the answer."""
     llm = get_llm()
@@ -35,7 +46,12 @@ def agent(state: MessagesState) -> dict:
     system = SystemMessage(f"{SYSTEM_PROMPT}\nToday is {date.today():%A, %Y-%m-%d}.")
     messages = [system, *state["messages"]]
     text = next(m.content for m in reversed(messages) if isinstance(m, HumanMessage))
+    ready = estimate(messages[-1], text)
+    if ready and messages[-1].content.startswith("Error"):
+        return {"messages": [AIMessage(ready)]}
     response = llm.invoke(messages)
+    if ready and not response.tool_calls:
+        response = AIMessage(ready)
     if not response.tool_calls and not calls_this_turn(messages) and is_question(text):
         # Small models sometimes answer from memory, or write the call as text.
         # The user's data comes first, so the app picks a tool itself.
@@ -49,6 +65,10 @@ def agent(state: MessagesState) -> dict:
         # Without the earlier messages there is nothing to copy.
         again = llm.invoke([system, HumanMessage(text)])
         response = again if again.tool_calls else response
+    if "rpe" not in " ".join(m.content for m in messages if isinstance(m, HumanMessage)).lower():
+        for call in response.tool_calls:
+            if "rpe" in call["args"]:
+                call["args"]["rpe"] = None  # invented by the model
     if response.tool_calls:
         agent_logger.info(f"Tools: {[t['name'] for t in response.tool_calls]}")
     return {"messages": [response]}
