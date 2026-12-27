@@ -35,6 +35,11 @@ def is_question(text: str) -> bool:
     return ("?" in text or first in QUESTION_WORDS) and not is_greeting(text)
 
 
+def is_hungarian(text: str) -> bool:
+    words = r"\b(az|kell|mennyi|mekkora|milyen|hany|suly\w*|becsult|ismetles\w*)\b"
+    return bool(re.search(r"[áéíóöőúüű]", text.lower()) or re.search(words, plain(text)))
+
+
 def is_write_request(text: str) -> bool:
     """The user wants something saved: "Log squat ...", "... Save it.", "..., írd be"."""
     if is_question(text):

@@ -1,9 +1,23 @@
 """Powerlifting calculator tools with LangChain tool decorators."""
 
+import csv
 import math
+from pathlib import Path
 
+from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import tool
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+
+# The coach's chart: percent of 1RM by RPE (rows) and reps (columns).
+with Path(__file__).with_name("rpe_chart.csv").open(encoding="utf-8") as file:
+    RPE_CHART = {
+        (float(row["rpe"]), reps): float(row[str(reps)])
+        for row in csv.DictReader(file)
+        for reps in range(1, 13)
+    }
+
+# A result from the chart is a ready answer in both languages, first English, then Hungarian.
+IN_HUNGARIAN = "\nMagyarul: "
 
 
 class E1RMInput(BaseModel):
@@ -127,3 +141,76 @@ def plates(target: float, bar: float = 20.0) -> dict:
 
 
 ALL_TOOLS = [calculate_e1rm, calculate_ipf_gl, calculate_plates]
+
+
+class E1RMWithRPEInput(E1RMInput):
+    rpe: float | None = Field(description="RPE of the set, null if the user names none")
+
+    @model_validator(mode="before")
+    @classmethod
+    def rpe_is_optional(cls, data: dict) -> dict:
+        """Optional here, but not in the schema that the model sees: a small model skips optional fields."""
+        return {"rpe": None, **data}
+
+
+class TrainingWeightInput(BaseModel):
+    """Input for a training weight from the RPE chart."""
+
+    max_weight: float = Field(description="1 rep max in kg")
+    reps: int = Field(description="Planned number of repetitions")
+    rpe: float = Field(description="Planned RPE, exactly as the user wrote it")
+
+
+def _chart_percent(reps: int, rpe: float) -> float:
+    if (rpe, reps) not in RPE_CHART:
+        raise ValueError(
+            f"The RPE chart has no value for {reps} reps at RPE {rpe:g}, so there is no estimate. "
+            f"It has only RPE 4 to 10 in steps of 0.5, and 1 to 12 reps.{IN_HUNGARIAN}"
+            f"Az RPE-táblázatban nincs érték {reps} ismétlésre RPE {rpe:g} mellett, ezért nincs becslés. "
+            "Csak 4 és 10 közötti RPE van benne 0.5-ös lépésekben, és 1-12 ismétlés."
+        )
+    return RPE_CHART[rpe, reps]
+
+
+@tool("calculate_e1rm", args_schema=E1RMWithRPEInput)
+def calculate_e1rm_with_rpe(weight: float, reps: int, rpe: float | None = None, config: RunnableConfig = None) -> str:
+    """Calculate estimated 1 rep max using Epley formula, or the RPE chart if the user names an RPE. Use when user asks about 1RM or provides weight x reps."""
+    if rpe is None:
+        question = ((config or {}).get("configurable") or {}).get("question", "")
+        if "rpe" in question.lower():
+            return "Error: the question names an RPE. Call this tool again with weight, reps and rpe."
+        return calculate_e1rm.func(weight, reps)
+    try:
+        if weight <= 0:
+            raise ValueError("weight must be > 0")
+        percent = _chart_percent(reps, rpe)
+        result = round(weight / percent * 100, 1)
+        return (
+            f"E1RM: {result} kg by the RPE chart ({reps} reps at RPE {rpe:g} is {percent:g}% of 1RM).{IN_HUNGARIAN}"
+            f"A becsült 1RM {result} kg az RPE-táblázat szerint ({reps} ismétlés RPE {rpe:g} mellett az 1RM {percent:g}%-a)."
+        )
+    except ValueError as e:
+        return f"Error: {e}"
+
+
+@tool(args_schema=TrainingWeightInput)
+def calculate_training_weight(max_weight: float, reps: int, rpe: float) -> str:
+    """Calculate the training weight for planned reps and RPE from a known 1 rep max, with the RPE chart."""
+    try:
+        if max_weight <= 0:
+            raise ValueError("1RM must be > 0")
+        percent = _chart_percent(reps, rpe)
+        exact = round(max_weight * percent / 100, 2)
+        rounded = math.floor(exact / 2.5 + 0.5) * 2.5
+        return (
+            f"By the RPE chart, {reps} reps at RPE {rpe:g} is {percent:g}% of 1RM. "
+            f"Of {max_weight:g} kg this is exactly {exact:g} kg, rounded to 2.5 kg: {rounded:g} kg.{IN_HUNGARIAN}"
+            f"Az RPE-táblázat szerint {reps} ismétlés RPE {rpe:g} mellett az 1RM {percent:g}%-a. "
+            f"{max_weight:g} kg-nál ez pontosan {exact:g} kg, 2.5 kg-ra kerekítve {rounded:g} kg."
+        )
+    except ValueError as e:
+        return f"Error: {e}"
+
+
+# Only for chats in which the user wrote "RPE". Here calculate_e1rm replaces the one above.
+RPE_CHART_TOOLS = [calculate_e1rm_with_rpe, calculate_training_weight]

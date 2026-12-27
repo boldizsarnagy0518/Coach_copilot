@@ -181,6 +181,46 @@ async def test_a_wrong_tool_input_is_explained_to_the_model(two_athletes, model)
     assert "value" in llm.calls[-1][-1].content and "required" in llm.calls[-1][-1].content.lower()
 
 
+WEIGHT = tool_call("calculate_training_weight", {"max_weight": 200, "reps": 5, "rpe": 7.5})
+
+
+@pytest.mark.parametrize("question, method", [
+    ("What weight for 5 reps at RPE 7.5 if my max is 200 kg?", "By the RPE chart"),
+    ("Mekkora súly kell 5 ismétlésre RPE 7,5-ön, ha 200 kg a maximumom?", "Az RPE-táblázat szerint"),
+])
+async def test_the_calculator_gives_the_answer_itself(two_athletes, model, question, method):
+    model(WEIGHT, "Use about 160 kg.")
+    reply = await chat(question, athlete=ANNA)
+    assert reply.answer.startswith(method) and "\n" not in reply.answer
+    assert all(part in reply.answer for part in ("79.9%", "159.8 kg", "160 kg"))
+    assert reply.sources[0]["title"] == "Calculator" and "79.9%" in reply.sources[0]["text"]
+
+
+@pytest.mark.parametrize("question, answer", [
+    ("What weight for 5 reps at RPE 7.3 if my max is 200 kg?", "The RPE chart has no value"),
+    ("Mekkora súly kell 5 ismétlésre RPE 7,3-on, ha 200 kg a maximumom?", "Az RPE-táblázatban nincs érték"),
+])
+async def test_the_model_cannot_guess_a_value_outside_the_chart(two_athletes, model, question, answer):
+    llm = model(tool_call("calculate_training_weight", {"max_weight": 200, "reps": 5, "rpe": 7.3}), "Take 158 kg.")
+    reply = await chat(question, athlete=ANNA)
+    assert reply.answer.startswith(answer) and "158" not in reply.answer and len(llm.calls) == 1
+    assert reply.sources[0]["title"] == "Calculator"
+
+
+async def test_a_forgotten_rpe_is_asked_from_the_model_again(two_athletes, model):
+    forgotten = tool_call("calculate_e1rm", {"weight": 100, "reps": 5})
+    llm = model(forgotten, tool_call("calculate_e1rm", {"weight": 100, "reps": 5, "rpe": 7.5}), "")
+    reply = await chat("Estimate my max from 100 kg x 5, RPE 7.5", athlete=ANNA)
+    assert "names an RPE" in llm.calls[1][-1].content
+    assert "125.2 kg" in reply.answer and "Epley" not in reply.answer
+
+
+async def test_a_calculator_result_can_go_into_the_next_tool(two_athletes, model):
+    model(WEIGHT, tool_call("calculate_plates", {"target": 160}), "Two 25s, one 20 per side.")
+    reply = await chat("Which plates for 5 reps at RPE 7.5 if my max is 200 kg?", athlete=ANNA)
+    assert reply.answer == "Two 25s, one 20 per side."
+
+
 async def test_long_chats_are_shortened(two_athletes, model):
     llm = model("ok")
     old = [("human", f"q{i}") if i % 2 == 0 else ("ai", f"a{i}") for i in range(40)]

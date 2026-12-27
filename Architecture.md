@@ -8,8 +8,9 @@
 4. The **tools** step runs the tool. The tool reads the athlete from the run configuration (`athlete.py`). The athlete is not a tool argument, so the model can neither see nor change it. Without an athlete the tool refuses.
 5. If the model answers a question without any tool, the app replaces this answer: it calls `read_training_sheet` if the question names a week, and `search_knowledge` if not. Then the model answers from the result.
 6. If the user wants to save something in a longer chat and the model calls no tool, the app asks once more without the earlier messages. A small model can copy its last answer instead of making a proposal.
-7. Steps 3 and 4 repeat, at most four tool calls per question. After that the model has to answer.
-8. The page shows the answer, the rows or passages that the tools returned, and one neutral line from `evidence.py`. The line says what the code compared. It never says that the answer is right.
+7. The RPE chart exists for the model only after the user wrote "RPE" in the chat. Without it, the prompt and the tools are the same as before the chart, and a test compares them. A result from the chart is the answer itself, because the small model left out the method, or guessed a weight when the chart had no value.
+8. Steps 3 and 4 repeat, at most four tool calls per question. After that the model has to answer.
+9. The page shows the answer, the rows or passages that the tools returned, and one neutral line from `evidence.py`. The line says what the code compared. It never says that the answer is right.
 
 The conversation, including tool requests and tool results, stays in the graph state during a question. Between questions the app keeps only the text of the last ten messages.
 
@@ -45,6 +46,6 @@ Rows from an older database without an athlete stay in the file, but no tool sho
 | `search_knowledge`                                                         | `knowledge.py`      |
 | `log_rpe`, `get_rpe_history`                                               | `rpe_logger.py`     |
 | `record_meet_result`, `get_meet_results`                                   | `meet_tracker.py`   |
-| `calculate_e1rm`, `calculate_ipf_gl`, `calculate_plates`                   | `calculators.py`    |
+| `calculate_e1rm`, `calculate_training_weight`, `calculate_ipf_gl`, `calculate_plates` | `calculators.py`, `rpe_chart.csv` |
 | `search_web`, `competition_countdown`                                      | `web_search.py`     |
 | `load_youtube_transcript`, and five channel tools that need an API key     | `youtube.py`        |

@@ -2,6 +2,7 @@
 
 from src.config import settings
 from src.tools.calculators import ALL_TOOLS as CALCULATOR_TOOLS
+from src.tools.calculators import RPE_CHART_TOOLS, calculate_e1rm
 from src.tools.knowledge import ALL_TOOLS as KNOWLEDGE_TOOLS
 from src.tools.meet_tracker import ALL_TOOLS as MEET_TOOLS
 from src.tools.rpe_logger import ALL_TOOLS as RPE_TOOLS
@@ -21,8 +22,12 @@ ALL_TOOLS = [
 ]
 
 
-def available_tools() -> list:
+def available_tools(rpe_chart: bool = False) -> list:
     """Tools that can work with the current settings. A shorter list is faster and clearer."""
-    if settings.youtube_api_key and settings.youtube_channel_id and settings.youtube_channel_url:
-        return ALL_TOOLS
-    return [t for t in ALL_TOOLS if t not in CHANNEL_TOOLS]
+    tools = ALL_TOOLS
+    if not (settings.youtube_api_key and settings.youtube_channel_id and settings.youtube_channel_url):
+        tools = [t for t in ALL_TOOLS if t not in CHANNEL_TOOLS]
+    if rpe_chart:
+        place = tools.index(calculate_e1rm)
+        tools = [*tools[:place], *RPE_CHART_TOOLS, *tools[place + 1 :]]
+    return tools
